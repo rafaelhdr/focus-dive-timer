@@ -30,5 +30,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     login_code_ttl_seconds: int = 300
 
+    sentry_dsn: str | None = None
+
 
 settings = Settings()  # type: ignore[call-arg]

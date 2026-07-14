@@ -59,6 +59,7 @@ services:
       FOCUSDIVE_SLACK_CLIENT_ID: "${SLACK_CLIENT_ID:-dev-slack-client-id}"
       FOCUSDIVE_SLACK_CLIENT_SECRET: "${SLACK_CLIENT_SECRET:-dev-slack-client-secret}"
       FOCUSDIVE_SLACK_REDIRECT_URI: "http://localhost:8080/slack/connect"
+      FOCUSDIVE_SENTRY_DSN: "${SENTRY_DSN:-}"
     depends_on:
       db:
         condition: service_healthy
