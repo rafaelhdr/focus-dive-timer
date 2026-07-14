@@ -15,6 +15,7 @@
     "config:build": "dotenv -e .env -- pnpm --filter @focusdive/config build",
     "web:dev": "dotenv -e .env -- pnpm --filter @focusdive/webapp dev",
     "web:build": "dotenv -e .env -- pnpm --filter @focusdive/webapp build",
+    "web:build:production": "dotenv -e .env.production -- pnpm --filter @focusdive/webapp build",
     "web:start": "pnpm --filter @focusdive/webapp start",
     "web:typecheck": "pnpm --filter @focusdive/webapp typecheck",
     "extension:dev": "dotenv -e .env -- pnpm --filter @focusdive/extension dev",

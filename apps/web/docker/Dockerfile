@@ -9,10 +9,10 @@ COPY packages/ ./packages/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN mv .env.production .env && \
-    pnpm --filter ./packages/config build && \
-    mv tsconfig.web-build.json tsconfig.json && \
-    pnpm web:build
+ARG BUILD_ENV=production
+RUN mv tsconfig.web-build.json tsconfig.json && \
+    pnpm exec dotenv -e .env.${BUILD_ENV} -- sh -c \
+        "pnpm --filter ./packages/config build && pnpm --filter @focusdive/webapp build"
 
 FROM nginx:alpine
 

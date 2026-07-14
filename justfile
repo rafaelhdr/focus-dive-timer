@@ -45,3 +45,13 @@ betterleaks:
 
 betterleaks-git:
     betterleaks git .
+
+build-frontend env="production":
+    docker build \
+      --build-arg BUILD_ENV={{env}} \
+      -t ghcr.io/rafaelhdr/focus-dive-frontend:{{env}} \
+      -f apps/web/docker/Dockerfile \
+      .
+
+push-frontend env="production":
+    docker push ghcr.io/rafaelhdr/focus-dive-frontend:{{env}}
