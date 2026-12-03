@@ -5,7 +5,7 @@ import { Button } from "@focusdive/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { CheckCircle, Info } from 'lucide-react';
-import { SiSlack } from 'react-icons/si';
+import { FaSlack } from 'react-icons/fa6';
 import { useToast } from '@/hooks/use-toast';
 import { useSlackConnectionStatus } from '@/hooks/useSlack';
 import Navigation from '@/components/Navigation';
@@ -70,7 +70,7 @@ const Integrations = () => {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <SiSlack className="h-5 w-5" />
+                  <FaSlack className="h-5 w-5" />
                   Slack Integration
                 </CardTitle>
                 <CardDescription>
@@ -133,7 +133,7 @@ const Integrations = () => {
                           className="gap-2" 
                           disabled={!user}
                         >
-                          <SiSlack className="h-4 w-4" />
+                          <FaSlack className="h-4 w-4" />
                           Connect to Slack
                         </Button>
                         <SlackPermissionsDialog />

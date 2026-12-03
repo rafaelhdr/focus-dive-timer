@@ -1,7 +1,7 @@
 import { useSlackConnect } from '@/hooks/useSlackConnect';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@focusdive/ui";
-import { SiSlack } from 'react-icons/si';
+import { FaSlack } from 'react-icons/fa6';
 import { Home } from 'lucide-react';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 
@@ -56,7 +56,7 @@ const SlackConnect = () => {
               size="lg" 
               onClick={() => navigate('/integrations/slack')}
             >
-              <SiSlack className="h-4 w-4" /> 
+              <FaSlack className="h-4 w-4" /> 
               Return to Slack Integration
             </Button>
 

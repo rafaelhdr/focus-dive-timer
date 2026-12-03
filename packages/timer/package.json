@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "vitest"
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "exports": {
     ".": "./src/index.ts"
@@ -12,9 +13,6 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "scripts": {
-    "typecheck": "tsc --noEmit"
-  },
   "packageManager": "pnpm@10.15.1",
   "dependencies": {
     "@focusdive/api-client": "workspace:*",
@@ -26,12 +24,12 @@
     "mitt": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "socket.io-client": "^4.8.1",
+    "socket.io-client": "^4.8.4",
     "zustand": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "vitest": "^4.0.18"
+    "vitest": "^4.1.12"
   }
 }
