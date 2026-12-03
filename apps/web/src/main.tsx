@@ -23,9 +23,21 @@ if (sentryDsn) {
     // Session Replay
     replaysSessionSampleRate: 0.1, // This sets the sample rate at 10%. You may want to change it to 100% while in development and then sample at a lower rate in production.
     replaysOnErrorSampleRate: 1.0, // If you're not already sampling the entire session, change the sample rate to 100% when sampling sessions where errors occur.
+    // Sentry 11 collects more data by default when `dataCollection` is unset
+    // (it replaced `sendDefaultPii`). Keep the previous, PII-free behaviour.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpBodies: [],
+    },
   });
 } else {
   console.warn('Sentry DSN not provided - error monitoring disabled');
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+// React 19 root error hooks. Render errors inside the tree are already
+// reported by <SentryErrorBoundary>, so only uncaught/recoverable ones here.
+createRoot(document.getElementById("root")!, {
+  onUncaughtError: Sentry.reactErrorHandler(),
+  onRecoverableError: Sentry.reactErrorHandler(),
+}).render(<App />);
