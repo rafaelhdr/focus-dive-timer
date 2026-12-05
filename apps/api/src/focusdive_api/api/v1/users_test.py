@@ -174,6 +174,18 @@ class TestMe:
         res = ctx.client.get("/v1/users/me", headers={"Authorization": f"Bearer {token}"})
         assert res.status_code == 401
 
+    def test_users_me_returns_ok_with_valid_token(self, ctx, email) -> None:
+        client = ctx.client
+        fake_tokens = ctx.tokens
+
+        token = fake_tokens.create_access_token(user_id="user_123")
+
+        res = client.get("/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 200
+
+        data = res.json()
+        assert data.get("email") == email
+
 
 class TestRealJwtTokenTypes:
     """Same checks with the real JwtTokenService instead of the fake."""
@@ -206,15 +218,3 @@ class TestRealJwtTokenTypes:
         access = res.json()["access_token"]
         me = ctx.client.get("/v1/users/me", headers={"Authorization": f"Bearer {access}"})
         assert me.status_code == 200
-
-    def test_users_me_returns_ok_with_valid_token(self, ctx, email) -> None:
-        client = ctx.client
-        fake_tokens = ctx.tokens
-
-        token = fake_tokens.create_access_token(user_id="user_123")
-
-        res = client.get("/v1/users/me", headers={"Authorization": f"Bearer {token}"})
-        assert res.status_code == 200
-
-        data = res.json()
-        assert data.get("email") == email
