@@ -1,3 +1,6 @@
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
 from focusdive_api.timer.schemas import DEFAULT_TIMER
 
 
@@ -22,3 +25,14 @@ class TestTimerWebSocket:
 
         assert msg["event"] == "timer_state"
         assert msg["data"] == DEFAULT_TIMER
+
+    def test_ws_rejects_refresh_token(self, ctx) -> None:
+        token = ctx.tokens.create_refresh_token(user_id="user_123")
+
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            ctx.client.websocket_connect(f"/ws/timer?token={token}"),
+        ):
+            pass
+
+        assert exc.value.code == 4401

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import HTTPException
+from jose import JWTError
 
 from focusdive_api.emails.deps import Mailer
 from focusdive_api.users.repo import (
@@ -175,12 +175,16 @@ class FakeTokenService:
         return f"access:{user_id}"
 
     def create_refresh_token(self, *, user_id: str) -> str:
-        return f"access:{user_id}"
+        return f"refresh:{user_id}"
 
-    def decode_token(self, token: str) -> dict:
-        if token.startswith("access:"):
-            return {"sub": token[len("access:") :]}
-        raise HTTPException(status_code=401, detail="Invalid token")
+    def decode_token(self, token: str, *, expected_type: str) -> dict:
+        """Tokens look like ``<type>:<sub>``; the type must match, like the real service."""
+        token_type, _, subject = token.partition(":")
+        if token_type not in ("access", "refresh") or not subject:
+            raise JWTError("Invalid token")
+        if token_type != expected_type:
+            raise JWTError("Unexpected token type")
+        return {"sub": subject, "type": token_type}
 
     def issue_token_pair(self, *, user_id: str):
         return TokenPair(access_token=f"access:{user_id}", refresh_token=f"refresh:{user_id}")

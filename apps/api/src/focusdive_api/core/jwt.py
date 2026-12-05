@@ -1,10 +1,12 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
-from jose import jwt
+from jose import JWTError, jwt
 
 from focusdive_api.core.settings import settings
+
+TokenType = Literal["access", "refresh"]
 
 
 @dataclass(frozen=True)
@@ -17,7 +19,7 @@ class TokenService(Protocol):
     def create_access_token(self, *, user_id: str) -> str: ...
     def create_refresh_token(self, *, user_id: str) -> str: ...
     def issue_token_pair(self, *, user_id: str) -> TokenPair: ...
-    def decode_token(self, token: str) -> dict: ...
+    def decode_token(self, token: str, *, expected_type: TokenType) -> dict: ...
 
 
 class JwtTokenService:
@@ -55,12 +57,21 @@ class JwtTokenService:
             refresh_token=self.create_refresh_token(user_id=user_id),
         )
 
-    def decode_token(self, token: str) -> dict:
-        return jwt.decode(
+    def decode_token(self, token: str, *, expected_type: TokenType) -> dict:
+        """Verify signature and expiry, and that the token is of ``expected_type``.
+
+        Raises ``JWTError`` otherwise, so a refresh token can never be used as an
+        access token (or the other way round).
+        """
+        payload = jwt.decode(
             token,
             settings.jwt_secret.get_secret_value(),
             algorithms=[settings.jwt_algorithm],
+            options={"require_exp": True, "require_iat": True, "require_sub": True},
         )
+        if payload.get("type") != expected_type:
+            raise JWTError("Unexpected token type")
+        return payload
 
 
 def get_token_service() -> JwtTokenService:

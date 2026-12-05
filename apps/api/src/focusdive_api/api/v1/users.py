@@ -5,7 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.security import HTTPBearer
 from redis.asyncio import Redis
 
-from focusdive_api.core.auth import get_current_subject
+from focusdive_api.core.auth import get_current_subject, get_refresh_subject
 from focusdive_api.core.jwt import TokenService, get_token_service
 from focusdive_api.core.redis import get_redis
 from focusdive_api.core.settings import settings
@@ -95,7 +95,7 @@ async def verify(
 
 @router.post("/refresh-token")
 async def refresh_token(
-    subject: str = Depends(get_current_subject),
+    subject: str = Depends(get_refresh_subject),
     tokens: TokenService = Depends(get_token_service),
 ) -> RefreshOut:
     return RefreshOut(
