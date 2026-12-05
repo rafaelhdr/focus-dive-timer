@@ -24,7 +24,7 @@ async def ws_timer(
     user = await repo.get_user(subject)
     room = user.email if user else f"guest:{id(ws)}"
     await manager.connect(ws, room)
-    logger.info(f"WS connected to room {room}")
+    logger.info("WS connected for user %s", user.id if user else "guest")
 
     try:
         while True:
@@ -40,7 +40,7 @@ async def ws_timer(
                 continue
 
             if event == "timer_data":
-                logger.info(f"Received timer update from {room}: {data}")
+                logger.debug("Received timer update from user %s", user.id if user else "guest")
                 timer: TimerState = {
                     "isRunning": data.get("isRunning"),
                     "endsAt": data.get("endsAt"),
