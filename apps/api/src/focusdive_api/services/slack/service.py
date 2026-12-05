@@ -62,8 +62,15 @@ class SlackService:
             },
         )
         response.raise_for_status()
-        logger.info(f"Received response from Slack OAuth token exchange: {response.text}")
-        return response.json()
+        body = response.json()
+        # Never log the body: it contains the user's OAuth access token.
+        logger.info(
+            "Slack OAuth token exchange: ok=%s error=%s team_id=%s",
+            body.get("ok"),
+            body.get("error"),
+            (body.get("team") or {}).get("id"),
+        )
+        return body
 
     async def get_is_connected(self, user: User | None) -> bool:
         return bool(user and user.integrations.slack and user.integrations.slack.slack_token)

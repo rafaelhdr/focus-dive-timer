@@ -22,7 +22,7 @@ async def update_timer(
     user = await repo.get_user(subject)
 
     if user is None:
-        logger.warning(f"User not found for subject: {subject}")
+        logger.warning("User not found for authenticated subject")
         raise HTTPException(status_code=404, detail="User not found")
 
     user = await repo.update_timer(user, timer_data.model_dump())
