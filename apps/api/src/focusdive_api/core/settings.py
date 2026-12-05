@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     login_code_ttl_seconds: int = 300
 
+    # OTP abuse limits (fixed windows in Redis). A limit of 0 disables it.
+    login_rate_limit_per_email: int = 3  # codes sent per email per window
+    login_rate_window_seconds: int = 900
+    # Per-IP limit is off by default: behind a load balancer every request has the
+    # proxy's IP unless uvicorn trusts X-Forwarded-For (FORWARDED_ALLOW_IPS).
+    login_rate_limit_per_ip: int = 0  # codes sent per IP per hour
+    verify_max_failures: int = 10  # wrong codes per email per window, across codes
+    verify_failure_window_seconds: int = 3600
+
     sentry_dsn: str | None = None
 
 
