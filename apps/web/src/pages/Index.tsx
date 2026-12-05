@@ -7,7 +7,7 @@ import Footer from '@/components/Footer';
 
 import IntegrationsInfoDialog from '@/components/IntegrationsInfoDialog';
 import { FaSlack } from 'react-icons/fa6';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Button } from "@focusdive/ui";
 import { useSlackPreferences } from "@/hooks/useSlack";
 

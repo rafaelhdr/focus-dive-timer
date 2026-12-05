@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { slackAuthUrl } from '@focusdive/config';
 import { useAuthStore } from "@focusdive/auth";
 import { Button } from "@focusdive/ui";
@@ -11,7 +11,7 @@ import { useSlackConnectionStatus } from '@/hooks/useSlack';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { useMe } from '@focusdive/auth';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import IntegrationsInfoDialog from '@/components/IntegrationsInfoDialog';
 import SlackConfigForm from '@/components/SlackConfigForm';
 import SlackDisconnectDialog from '@/components/SlackDisconnectDialog';
