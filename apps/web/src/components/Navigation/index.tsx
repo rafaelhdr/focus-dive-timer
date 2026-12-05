@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router';
-import { Clock, Settings, Link2, UserRound, LogOut, HelpCircle, Menu } from 'lucide-react';
+import { Clock, Settings, LinkHorizontal, UserRound, LogOut, CircleQuestionMark, Menu } from 'lucide-react';
 import { Button } from "@focusdive/ui";
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -55,7 +55,7 @@ const Navigation: React.FC = () => {
           size="sm"
           className="gap-2 w-full justify-start"
         >
-          <Link2 className="h-4 w-4" />
+          <LinkHorizontal className="h-4 w-4" />
           Integrations
         </Button>
       </Link>
@@ -88,7 +88,7 @@ const Navigation: React.FC = () => {
                     size="icon"
                     className="h-6 w-6"
                   >
-                    <HelpCircle className="h-4 w-4" />
+                    <CircleQuestionMark className="h-4 w-4" />
                   </Button>
                 </Link>
               </div>

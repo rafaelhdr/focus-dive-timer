@@ -4,7 +4,7 @@ import { useAuthStore } from "@focusdive/auth";
 import { Button } from "@focusdive/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { CheckCircle, Info } from 'lucide-react';
+import { CircleCheckBig, Info } from 'lucide-react';
 import { FaSlack } from 'react-icons/fa6';
 import { useToast } from '@/hooks/use-toast';
 import { useSlackConnectionStatus } from '@/hooks/useSlack';
@@ -103,7 +103,7 @@ const Integrations = () => {
                   <div>
                     <div className="space-y-4 mb-6">
                       <Alert className="bg-green-50 border-green-200 dark:bg-green-900/20 dark:border-green-900">
-                        <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                        <CircleCheckBig className="h-5 w-5 text-green-600 dark:text-green-400" />
                         <AlertTitle>Connected to Slack</AlertTitle>
                         <AlertDescription>
                           Your Slack account is connected and ready to use with Focus Dive.
