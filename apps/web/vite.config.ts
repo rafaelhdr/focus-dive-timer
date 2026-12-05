@@ -6,7 +6,9 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode: _mode }) => ({
   build: {
-    sourcemap: true, // Source map generation must be turned on
+    // Generate maps for Sentry, but don't reference them from the bundles.
+    // They are deleted after upload and never shipped (see nginx.conf / Dockerfile).
+    sourcemap: "hidden",
   },
   server: {
     host: "::",
@@ -19,6 +21,9 @@ export default defineConfig(({ mode: _mode }) => ({
       authToken: process.env.SENTRY_AUTH_TOKEN,
       org: "focus-dive",
       project: "javascript-react",
+      sourcemaps: {
+        filesToDeleteAfterUpload: ["./dist/**/*.map"],
+      },
     }),
   ].filter(Boolean),
   test: {
