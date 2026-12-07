@@ -1,6 +1,8 @@
 import io
 import logging
 
+from jose import jwt as jose_jwt
+
 from focusdive_api.core.logging_scrub import (
     REDACTED,
     ScrubFilter,
@@ -114,7 +116,8 @@ def test_scrub_filter_never_raises_on_bad_format_args() -> None:
 
 
 def test_scrub_redacts_token_query_params_and_jwts() -> None:
-    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhQGIuYyJ9.c2lnbmF0dXJl"
+    # Mint a real HS256 token with a throwaway test key.
+    jwt = jose_jwt.encode({"sub": "a@b.c"}, "test-only-key", algorithm="HS256")
     line = f'127.0.0.1 - "WebSocket /ws/timer?token={jwt}" 403'
     out = scrub(line)
     assert jwt not in out
