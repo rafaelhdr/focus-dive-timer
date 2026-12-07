@@ -90,11 +90,12 @@ class SlackService:
         slack_client = self.slack_client
         if not user_reference or not user_token or not dnd_text or not dnd_emoji:
             logger.info(
-                "Missing required parameters for starting focus time. user_reference: %s, user_token: (%s forced bool), dnd_text: %s, dnd_emoji: %s",
+                "Missing required parameters for starting focus time. user_reference: %s, "
+                "user_token: %s, dnd_text: %s, dnd_emoji: %s",
                 user_reference,
                 bool(user_token),
-                dnd_text,
-                dnd_emoji,
+                bool(dnd_text),
+                bool(dnd_emoji),
             )
             return False
         logger.info(

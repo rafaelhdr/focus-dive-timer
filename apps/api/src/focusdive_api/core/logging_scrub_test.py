@@ -70,3 +70,82 @@ def test_sentry_before_send_scrubs_nested_event() -> None:
     out = sentry_before_send(event, {})
 
     assert USER_TOKEN not in str(out)
+
+
+def _capture(log: logging.Logger) -> tuple[io.StringIO, logging.Handler]:
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.addFilter(ScrubFilter())
+    log.addHandler(handler)
+    log.propagate = False
+    return stream, handler
+
+
+def test_scrub_filter_redacts_tracebacks() -> None:
+    log = logging.getLogger("focusdive_api.test_scrub_traceback")
+    stream, handler = _capture(log)
+    try:
+        try:
+            raise RuntimeError(f"boom {USER_TOKEN}")
+        except RuntimeError:
+            log.exception("failed")
+        log.warning("with stack", stack_info=True, extra={"x": 1})
+    finally:
+        log.removeHandler(handler)
+
+    out = stream.getvalue()
+    assert "RuntimeError: boom" in out
+    assert USER_TOKEN not in out
+    assert REDACTED in out
+
+
+def test_scrub_filter_never_raises_on_bad_format_args() -> None:
+    log = logging.getLogger("focusdive_api.test_scrub_bad_args")
+    stream, handler = _capture(log)
+    try:
+        # Too few args for the template: must not raise into the caller.
+        log.warning("bad %s %s " + USER_TOKEN, "one")
+    finally:
+        log.removeHandler(handler)
+
+    out = stream.getvalue()
+    assert "bad %s %s" in out
+    assert USER_TOKEN not in out
+
+
+def test_scrub_redacts_token_query_params_and_jwts() -> None:
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhQGIuYyJ9.c2lnbmF0dXJl"
+    line = f'127.0.0.1 - "WebSocket /ws/timer?token={jwt}" 403'
+    out = scrub(line)
+    assert jwt not in out
+    assert "eyJ" not in out
+    assert out == f'127.0.0.1 - "WebSocket /ws/timer?token={REDACTED}" 403'
+
+    assert scrub("/x?a=1&ticket=abc123&b=2") == f"/x?a=1&ticket={REDACTED}&b=2"
+    assert jwt not in scrub(f"payload {jwt} end")
+
+
+def test_scrub_pattern_variants() -> None:
+    for token in ("XOXP-fake-upper", "xapp-1-fake-app-token", "xoxd-abc%2Fdef%3D"):
+        out = scrub(f"t={token} ok")
+        assert token not in out, token
+        assert out.endswith(" ok")
+
+
+def test_install_log_scrubber_covers_uvicorn_handlers() -> None:
+    from focusdive_api.core.logging_scrub import install_log_scrubber
+
+    uvicorn_access = logging.getLogger("uvicorn.access")
+    handler = logging.StreamHandler(io.StringIO())
+    uvicorn_access.addHandler(handler)
+    try:
+        install_log_scrubber()
+        install_log_scrubber()  # idempotent
+        assert sum(isinstance(f, ScrubFilter) for f in handler.filters) == 1
+    finally:
+        uvicorn_access.removeHandler(handler)
+
+
+def test_sentry_before_send_log_tolerates_non_string_body() -> None:
+    out = sentry_before_send_log({"body": 123, "attributes": None}, {})
+    assert out["body"] == "123"

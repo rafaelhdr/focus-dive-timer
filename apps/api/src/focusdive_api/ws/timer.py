@@ -62,7 +62,7 @@ async def ws_timer(
                     )
                 continue
 
-            logger.warning(f"Unknown event received: {event}")
+            logger.warning("Unknown event received: %r", str(event)[:64])
             await ws.send_json({"event": "error", "data": {"message": "unknown_event"}})
 
     except WebSocketDisconnect:

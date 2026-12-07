@@ -46,7 +46,9 @@ class SlackClient:
     ) -> bool:
         if settings.debug:
             logger.info(
-                f"No real Slack API calls will be made in debug mode. This is a no-op for testing purposes. Called with user_reference: {user_reference}, duration_minutes: {duration_minutes}, user_token: ({bool(user_token)} forced bool), dnd_text: {dnd_text}, dnd_emoji: {dnd_emoji}"
+                "Debug mode: skipping Slack dnd_start for user %s (%s min)",
+                user_reference,
+                duration_minutes,
             )
             return True
         headers = {
