@@ -10,9 +10,17 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 ARG BUILD_ENV=production
-RUN mv tsconfig.web-build.json tsconfig.json && \
+# Optional BuildKit secret: with it, source maps are uploaded to Sentry.
+#   docker build --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN ...
+# Maps are removed from dist either way, so they never reach the nginx image.
+RUN --mount=type=secret,id=sentry_auth_token,required=false \
+    mv tsconfig.web-build.json tsconfig.json && \
+    if [ -f /run/secrets/sentry_auth_token ]; then \
+      export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; \
+    fi && \
     pnpm exec dotenv -e .env.${BUILD_ENV} -- sh -c \
-        "pnpm --filter ./packages/config build && pnpm --filter @focusdive/webapp build"
+        "pnpm --filter ./packages/config build && pnpm --filter @focusdive/webapp build" && \
+    find apps/web/dist -name '*.map' -delete
 
 FROM nginx:alpine
 
