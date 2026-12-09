@@ -1,4 +1,7 @@
+import logging
+
 import pytest
+from bson import ObjectId
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr, ValidationError
 
@@ -100,3 +103,32 @@ def test_undecryptable_slack_token_is_treated_as_disconnected(configure):
 
     assert slack.slack_token == ""
     assert slack.dnd_text == "Deep work"
+
+
+def test_undecryptable_token_warns_once_per_user(configure, caplog):
+    configure(keys=None, jwt_secret="jwt-a")
+    doc = MongoUser(id=ObjectId(), email="b@focusdive.app")
+    doc.slack_token = SLACK_TOKEN
+    configure(keys=None, jwt_secret="jwt-b")
+    repo = MongoUserRepo()
+
+    with caplog.at_level(logging.DEBUG, logger="focusdive_api.users.repo"):
+        for _ in range(3):
+            repo._build_slack_integration(doc)
+
+    levels = [r.levelno for r in caplog.records if "Could not decrypt" in r.getMessage()]
+    assert levels == [logging.WARNING, logging.DEBUG, logging.DEBUG]
+
+
+def test_disabling_legacy_fallback_requires_a_key():
+    with pytest.raises(ValidationError, match="requires token_encryption_keys"):
+        Settings(
+            jwt_secret="x",
+            mongo_uri="mongodb://localhost",
+            mongo_db="t",
+            slack_client_id="x",
+            slack_client_secret="x",
+            slack_redirect_uri="http://x",
+            token_encryption_keys="",
+            token_encryption_legacy_fallback=False,
+        )

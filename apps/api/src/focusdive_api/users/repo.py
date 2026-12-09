@@ -8,6 +8,9 @@ from .utils_crypto import InvalidToken, encrypt_token
 
 logger = logging.getLogger(__name__)
 
+# User ids already warned about an undecryptable Slack token in this process.
+_undecryptable_token_users: set[str] = set()
+
 DEFAULT_PREFERENCES = {
     "focus_beep_enabled": True,
     "focus_beep_volume": 100,
@@ -84,9 +87,14 @@ class MongoUserRepo:
             # example, the JWT secret was rotated before a dedicated encryption
             # key was configured). Treat Slack as disconnected instead of
             # failing every request; reconnecting re-encrypts with the current key.
-            logger.warning(
+            # get_user runs on every request: warn once per user per process.
+            user_id = str(doc.id)
+            level = logging.DEBUG if user_id in _undecryptable_token_users else logging.WARNING
+            _undecryptable_token_users.add(user_id)
+            logger.log(
+                level,
                 "Could not decrypt Slack token for user %s; treating Slack as disconnected",
-                doc.id,
+                user_id,
             )
             slack_token = ""
 

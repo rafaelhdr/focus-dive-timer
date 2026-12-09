@@ -1,5 +1,5 @@
 from cryptography.fernet import Fernet
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -55,6 +55,16 @@ class Settings(BaseSettings):
                     "(32 url-safe base64-encoded bytes)"
                 ) from e
         return value
+
+    @model_validator(mode="after")
+    def _require_keys_without_legacy_fallback(self) -> Settings:
+        # With no dedicated key the legacy key is the only one, so turning the
+        # fallback off would silently do nothing.
+        if not self.token_encryption_legacy_fallback and not self.token_encryption_key_list():
+            raise ValueError(
+                "token_encryption_legacy_fallback=false requires token_encryption_keys"
+            )
+        return self
 
     def token_encryption_key_list(self) -> list[str]:
         if self.token_encryption_keys is None:
