@@ -7,6 +7,10 @@ from jwt import InvalidTokenError
 
 from focusdive_api.core.settings import settings
 
+# Clock-skew tolerance for ``exp`` and ``iat``. PyJWT rejects an ``iat`` in the future
+# (python-jose did not), so a few seconds of drift between hosts must not log users out.
+LEEWAY_SECONDS = 10
+
 TokenType = Literal["access", "refresh"]
 
 
@@ -69,6 +73,7 @@ class JwtTokenService:
             settings.jwt_secret.get_secret_value(),
             algorithms=[settings.jwt_algorithm],
             options={"require": ["exp", "iat", "sub"]},
+            leeway=LEEWAY_SECONDS,
         )
         if payload.get("type") != expected_type:
             raise InvalidTokenError("Unexpected token type")

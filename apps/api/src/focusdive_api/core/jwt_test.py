@@ -7,9 +7,19 @@ import time
 import jwt
 import pytest
 from jwt import InvalidTokenError
+from pydantic import SecretStr
 
-from focusdive_api.core.jwt import JwtTokenService
+from focusdive_api.core.jwt import LEEWAY_SECONDS, JwtTokenService
 from focusdive_api.core.settings import settings
+
+# 64 bytes: long enough for HS512, so PyJWT emits no InsecureKeyLengthWarning here.
+TEST_SECRET = "test-only-jwt-secret-" + "x" * 43
+assert len(TEST_SECRET) == 64
+
+
+@pytest.fixture(autouse=True)
+def _long_secret(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "jwt_secret", SecretStr(TEST_SECRET))
 
 
 def _encode(payload: dict) -> str:
@@ -107,7 +117,7 @@ def test_new_tokens_match_legacy_jose_format(service) -> None:
 def test_wrong_secret_is_rejected(service) -> None:
     now = int(time.time())
     payload = {"type": "access", "sub": "a@b.c", "iat": now, "exp": now + 60}
-    token = jwt.encode(payload, "not-the-secret", algorithm="HS256")
+    token = jwt.encode(payload, "a-different-secret-" + "y" * 45, algorithm="HS256")
     with pytest.raises(InvalidTokenError):
         service.decode_token(token, expected_type="access")
 
@@ -125,5 +135,20 @@ def test_unsigned_token_is_rejected(service) -> None:
     now = int(time.time())
     payload = {"type": "access", "sub": "a@b.c", "iat": now, "exp": now + 60}
     token = jwt.encode(payload, None, algorithm="none")
+    with pytest.raises(InvalidTokenError):
+        service.decode_token(token, expected_type="access")
+
+
+def test_small_clock_skew_on_iat_is_tolerated(service) -> None:
+    """PyJWT rejects a future ``iat``; a few seconds of drift between hosts must not."""
+    now = int(time.time())
+    iat = now + LEEWAY_SECONDS // 2
+    token = _encode({"type": "access", "sub": "a@b.c", "iat": iat, "exp": now + 60})
+    assert service.decode_token(token, expected_type="access")["sub"] == "a@b.c"
+
+
+def test_iat_far_in_the_future_is_rejected(service) -> None:
+    now = int(time.time())
+    token = _encode({"type": "access", "sub": "a@b.c", "iat": now + 3600, "exp": now + 7200})
     with pytest.raises(InvalidTokenError):
         service.decode_token(token, expected_type="access")
