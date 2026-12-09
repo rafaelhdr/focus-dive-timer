@@ -13,7 +13,6 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthVeri
       headers: {
         'Authorization': `Bearer ${refreshToken}`,
       },
-      credentials: 'include',
     });
 
     if (!response.ok) {

@@ -1,5 +1,7 @@
-from pydantic import SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Annotated
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -31,6 +33,22 @@ class Settings(BaseSettings):
     login_code_ttl_seconds: int = 300
 
     sentry_dsn: str | None = None
+
+    # Browser origins allowed to call the API, comma-separated in the env var
+    # (FOCUSDIVE_CORS_ORIGINS="https://focusdive.app,https://staging.focusdive.app").
+    cors_origins: Annotated[list[str], NoDecode] = [
+        "https://focusdive.app",
+        "http://localhost:8080",
+    ]
+    # Extension origins (their ids differ per browser and per install).
+    cors_origin_regex: str | None = r"^(chrome-extension|moz-extension)://[a-z0-9-]+$"
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_cors_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+        return value
 
 
 settings = Settings()  # type: ignore[call-arg]
