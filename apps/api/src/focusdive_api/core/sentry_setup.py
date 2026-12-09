@@ -8,11 +8,26 @@ live here where a test can exercise them.
 
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 import sentry_sdk
 from sentry_sdk.integrations.logging import LoggingIntegration
 
-from focusdive_api.core.logging_scrub import sentry_before_send, sentry_before_send_log
+from focusdive_api.core.logging_scrub import (
+    sentry_before_send,
+    sentry_before_send_log,
+    sentry_before_send_span,
+)
+
+
+def _is_health_check(transaction_name: str) -> bool:
+    # sentry-sdk 3 passes the request URL ("http://host/health"); other
+    # integrations pass "GET /health". Compare paths, not names.
+    if "://" in transaction_name:
+        path = urlsplit(transaction_name).path
+    else:
+        path = transaction_name.rpartition(" ")[2]
+    return path == "/health" or path.startswith("/health/")
 
 
 def sentry_options(
@@ -23,7 +38,8 @@ def sentry_options(
     profile_session_sample_rate: float,
 ) -> dict[str, Any]:
     def traces_sampler(ctx: dict) -> float:
-        if ctx.get("transaction_context", {}).get("name") == "GET /health":
+        name = (ctx.get("transaction_context") or {}).get("name") or ""
+        if _is_health_check(name):
             return 0
         return traces_sample_rate
 
@@ -35,6 +51,10 @@ def sentry_options(
         "profile_lifecycle": "trace",
         "before_send": sentry_before_send,
         "before_send_log": sentry_before_send_log,
+        "before_send_span": sentry_before_send_span,
+        # The SDK's default denylist already filters query params whose names
+        # contain token, auth, jwt, key, ...; add the other one we scrub.
+        "data_collection": {"url_query_params": {"mode": "denylist", "terms": ["ticket"]}},
         "integrations": [LoggingIntegration(level=logging.INFO)],
     }
 

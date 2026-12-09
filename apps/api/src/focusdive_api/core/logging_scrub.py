@@ -104,3 +104,12 @@ def sentry_before_send_log(log: dict, _hint: dict) -> dict:
 
 def sentry_before_send(event: dict, _hint: dict) -> dict:
     return _scrub_value(event)
+
+
+def sentry_before_send_span(span: dict, _hint: dict) -> dict:
+    # sentry-sdk 3 streams spans outside before_send. This hook may only change
+    # a span's name and attributes (it cannot drop the span).
+    span["name"] = scrub(span.get("name") or "")
+    if span.get("attributes"):
+        span["attributes"] = _scrub_value(span["attributes"])
+    return span
