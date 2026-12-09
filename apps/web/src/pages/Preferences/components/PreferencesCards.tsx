@@ -17,7 +17,7 @@ import { useAutoSavePreferences } from '@/hooks/useAutoSavePreferences';
 
 const PreferencesCards = () => {
   const { draft, patchDraft } = useAutoSavePreferences();
-  const handleToggleSound = console.log
+  const handleToggleSound = (checked: boolean) => patchDraft({ focusBeepEnabled: checked });
 
   const getVolumeIcon = () => {
     if (draft.focusBeepVolume === 0) return <VolumeX className="h-5 w-5" />;
