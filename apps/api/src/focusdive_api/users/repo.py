@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from .mongoengine import User as MongoUser
-from .utils_crypto import encrypt_token
+from .utils_crypto import InvalidToken, encrypt_token
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +77,18 @@ class UserRepo(Protocol):
 class MongoUserRepo:
     def _build_slack_integration(self, doc: MongoUser) -> SlackIntegration:
         raw_integrations = getattr(doc, "integrations", {}) or {}
-        slack_token = doc.slack_token or ""
+        try:
+            slack_token = doc.slack_token or ""
+        except InvalidToken:
+            # The stored token was encrypted with a key we no longer have (for
+            # example, the JWT secret was rotated before a dedicated encryption
+            # key was configured). Treat Slack as disconnected instead of
+            # failing every request; reconnecting re-encrypts with the current key.
+            logger.warning(
+                "Could not decrypt Slack token for user %s; treating Slack as disconnected",
+                doc.id,
+            )
+            slack_token = ""
 
         return SlackIntegration(
             slack_token=slack_token,

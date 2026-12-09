@@ -1,4 +1,5 @@
-from pydantic import SecretStr
+from cryptography.fernet import Fernet
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +17,14 @@ class Settings(BaseSettings):
     jwt_access_exp_minutes: int = 15
     jwt_refresh_exp_days: int = 15
 
+    # Comma-separated Fernet keys for third-party tokens at rest (the first one
+    # encrypts, all of them decrypt). Generate one with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    token_encryption_keys: SecretStr | None = None
+    # Also try the legacy key derived from jwt_secret when decrypting. Turn off
+    # once every stored token has been re-encrypted with a dedicated key.
+    token_encryption_legacy_fallback: bool = True
+
     mongo_uri: str
     mongo_db: str
 
@@ -31,6 +40,30 @@ class Settings(BaseSettings):
     login_code_ttl_seconds: int = 300
 
     sentry_dsn: str | None = None
+
+    @field_validator("token_encryption_keys")
+    @classmethod
+    def _validate_token_encryption_keys(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        for key in _split_keys(value.get_secret_value()):
+            try:
+                Fernet(key)
+            except ValueError as e:
+                raise ValueError(
+                    "token_encryption_keys must be comma-separated Fernet keys "
+                    "(32 url-safe base64-encoded bytes)"
+                ) from e
+        return value
+
+    def token_encryption_key_list(self) -> list[str]:
+        if self.token_encryption_keys is None:
+            return []
+        return _split_keys(self.token_encryption_keys.get_secret_value())
+
+
+def _split_keys(raw: str) -> list[str]:
+    return [key.strip() for key in raw.split(",") if key.strip()]
 
 
 settings = Settings()  # type: ignore[call-arg]
