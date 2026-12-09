@@ -40,7 +40,7 @@ async def login(
     )
     await rate_limit.hit(
         redis,
-        f"rl:login:email:{email}",
+        f"rl:login:email:{rate_limit.rate_limit_key(email)}",
         limit=settings.login_rate_limit_per_email,
         window_seconds=settings.login_rate_window_seconds,
     )
@@ -70,15 +70,15 @@ async def verify(
 
     code_key = f"login_code:{email}"
     attempts_key = f"login_attempts:{email}"
-    # Unlike attempts_key, this is not cleared when /login issues a new code, so
-    # requesting fresh codes does not reset the guess budget.
-    failures_key = f"rl:verify:fail:{email}"
+    # Unlike attempts_key, these are not cleared when /login issues a new code, so
+    # requesting fresh codes does not reset the backoff. Keys use the normalised
+    # email so case variants share one budget.
+    rl_email = rate_limit.rate_limit_key(email)
+    failures_key = f"rl:verify:fail:{rl_email}"
+    gate_key = f"rl:verify:gate:{rl_email}"
 
-    await rate_limit.check(
-        redis,
-        failures_key,
-        limit=settings.verify_max_failures,
-        window_seconds=settings.verify_failure_window_seconds,
+    await rate_limit.claim_attempt(
+        redis, gate_key, failures_key, cap=settings.verify_backoff_max_seconds
     )
 
     stored_code = await redis.get(code_key)
@@ -108,8 +108,10 @@ async def verify(
     if not secrets.compare_digest(token.encode(), stored_code.encode()):
         await rate_limit.record_failure(
             redis,
+            gate_key,
             failures_key,
             window_seconds=settings.verify_failure_window_seconds,
+            cap=settings.verify_backoff_max_seconds,
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -121,7 +123,7 @@ async def verify(
     refresh = token_pair.refresh_token
 
     await asyncio.gather(
-        redis.delete(code_key, attempts_key, failures_key),
+        redis.delete(code_key, attempts_key, failures_key, gate_key),
         repo.upsert_by_email(email),
     )
 

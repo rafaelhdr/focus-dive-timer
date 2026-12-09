@@ -198,34 +198,74 @@ class TestOtpRateLimits:
         assert self._login(ctx, "b@focusdive.app").status_code == 200
         assert self._login(ctx, "c@focusdive.app").status_code == 429
 
-    def test_verify_failures_persist_across_new_codes(self, ctx, email) -> None:
-        # The attack loop: request a code, burn 5 guesses, hit the per-code 403
-        # (which deletes the code and its counter), request a new code, repeat.
-        assert self._login(ctx, email).status_code == 200
-        for _ in range(5):
-            assert self._verify(ctx, email, "000000").status_code == 401
-        assert self._verify(ctx, email, "000000").status_code == 403
+    def _wait_out_backoff(self, ctx, email):
+        # FakeRedis keys don't expire on their own; deleting the gate = time passed.
+        asyncio.run(ctx.redis.delete(f"rl:verify:gate:{email.strip().lower()}"))
 
-        assert self._login(ctx, email).status_code == 200
-        for _ in range(5):
-            assert self._verify(ctx, email, "000000").status_code == 401
+    def test_login_limit_ignores_email_case(self, ctx, email) -> None:
+        for variant in (email.upper(), email.capitalize(), f"  {email}  "):
+            assert self._login(ctx, variant).status_code == 200
 
-        # 10 failures in the window: locked out, even with a fresh code.
-        assert self._login(ctx, email).status_code == 200
-        right_code = ctx.mailer.sent[-1]["code"]
+        assert self._login(ctx, email).status_code == 429
 
-        res = self._verify(ctx, email, right_code)
+    def test_verify_backs_off_exponentially(self, ctx, email) -> None:
+        self._login(ctx, email)
+
+        assert self._verify(ctx, email, "000000").status_code == 401
+        res = self._verify(ctx, email, "000000")
         assert res.status_code == 429
-        assert int(res.headers["Retry-After"]) > 0
-        assert ctx.user_repo.upserted == []
+        assert res.headers["Retry-After"] == "1"
+        assert res.json()["detail"] == {"message": "Too many attempts", "retry_after": 1}
+
+        self._wait_out_backoff(ctx, email)
+        assert self._verify(ctx, email, "000000").status_code == 401
+        assert self._verify(ctx, email, "000000").headers["Retry-After"] == "2"
+
+        self._wait_out_backoff(ctx, email)
+        assert self._verify(ctx, email, "000000").status_code == 401
+        assert self._verify(ctx, email, "000000").headers["Retry-After"] == "4"
+
+    def test_backoff_survives_new_codes_and_email_case(self, ctx, email) -> None:
+        # Requesting a fresh code (or changing case) must not reset the backoff.
+        self._login(ctx, email)
+        assert self._verify(ctx, email, "000000").status_code == 401
+        self._wait_out_backoff(ctx, email)
+        self._login(ctx, email.upper())
+
+        assert self._verify(ctx, email.upper(), "000000").status_code == 401
+        assert self._verify(ctx, email, "000000").headers["Retry-After"] == "2"
+
+    def test_backoff_is_capped_and_never_a_hard_lockout(self, ctx, email) -> None:
+        # An attacker who burned 50 guesses can only delay the victim by the cap.
+        asyncio.run(ctx.redis.set(f"rl:verify:fail:{email}", "50", ex=3600))
+        self._login(ctx, email)
+        assert self._verify(ctx, email, "000000").status_code == 401
+        res = self._verify(ctx, email, "000000")
+        assert res.status_code == 429
+        assert res.headers["Retry-After"] == str(settings.verify_backoff_max_seconds)
+
+        # Once the backoff has passed, the right code works.
+        self._wait_out_backoff(ctx, email)
+        code = ctx.mailer.sent[-1]["code"]
+        assert self._verify(ctx, email, code).status_code == 200
 
     def test_successful_verify_clears_failures(self, ctx, email) -> None:
         self._login(ctx, email)
         assert self._verify(ctx, email, "000000").status_code == 401
+        self._wait_out_backoff(ctx, email)
         code = ctx.mailer.sent[-1]["code"]
 
         assert self._verify(ctx, email, code).status_code == 200
         assert asyncio.run(ctx.redis.get(f"rl:verify:fail:{email}")) is None
+        assert asyncio.run(ctx.redis.get(f"rl:verify:gate:{email}")) is None
+
+    def test_cors_exposes_retry_after(self, ctx, email) -> None:
+        res = ctx.client.post(
+            "/v1/users/login",
+            json={"email": email},
+            headers={"Origin": "https://focusdive.app"},
+        )
+        assert "retry-after" in res.headers["access-control-expose-headers"].lower()
 
     def test_verify_uses_constant_time_compare(self, ctx, email, monkeypatch) -> None:
         calls = []

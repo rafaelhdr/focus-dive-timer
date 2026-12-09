@@ -36,7 +36,9 @@ class Settings(BaseSettings):
     # Per-IP limit is off by default: behind a load balancer every request has the
     # proxy's IP unless uvicorn trusts X-Forwarded-For (FORWARDED_ALLOW_IPS).
     login_rate_limit_per_ip: int = 0  # codes sent per IP per hour
-    verify_max_failures: int = 10  # wrong codes per email per window, across codes
+    # /verify backoff per email: after n wrong codes (across codes), wait
+    # min(2^(n-1), max) seconds. The count is forgotten after an hour without failures.
+    verify_backoff_max_seconds: int = 900
     verify_failure_window_seconds: int = 3600
 
     sentry_dsn: str | None = None
