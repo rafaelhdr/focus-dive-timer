@@ -1,4 +1,4 @@
-import { type TimerMode } from "../types";
+import { type TimerData, type TimerMode } from "../types";
 import { isDebug } from "@focusdive/config";
 import { create } from "zustand";
 import { timerEvents } from "../events/timerEvents";
@@ -23,7 +23,7 @@ export interface TimerState {
   applyConfig: (config: { focusMinutes: number; breakMinutes: number; autostartFocus: boolean; autostartBreak: boolean }) => void;
 
   endsAt: number | null; // timestamp in ms when the timer will end when running
-  remainingTime: number; // remaining time in ms when paused
+  remainingTime: number | null; // remaining time in ms when paused (null = full duration)
 
   isRunning: boolean;
   finishedAt: number | null; // avoid race conditions on finish
@@ -35,7 +35,7 @@ export interface TimerState {
   setMode: (mode: TimerMode) => void;
   finish: ({expectedMode}: {expectedMode: TimerMode}) => void;
 
-  setFromServer: (data: Partial<Pick<TimerState, "mode" | "endsAt" | "remainingTime" | "isRunning">>) => void;
+  setFromServer: (data: TimerData) => void;
 }
 
 const FOCUS_MS = 25 * 60 * 1000;
@@ -79,7 +79,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   start: () => {
     const { mode, remainingTime, focusDuration, breakDuration } = get();
     const defaultMs = mode === "focus" ? focusDuration : breakDuration;
-    const ms = remainingTime > 0 ? remainingTime : defaultMs;
+    const ms = remainingTime && remainingTime > 0 ? remainingTime : defaultMs;
     
     const now = Date.now();
     const nextSecond = now + (1000 - (now % 1000));
@@ -132,7 +132,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       const baseEndsAt =
         s.isRunning && s.endsAt
           ? s.endsAt
-          : nextSecond + Math.max(0, s.remainingTime);
+          : nextSecond + Math.max(0, s.remainingTime ?? 0);
 
           set({
             isRunning: true,
@@ -153,7 +153,8 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     });
   },
 
-  setFromServer: (data) => set(data),
+  setFromServer: ({ mode, endsAt, remainingTime, isRunning }) =>
+    set({ mode, endsAt, remainingTime, isRunning }),
 
   finish: ({ expectedMode }) => {
     const s = get();
