@@ -69,7 +69,9 @@ class SlackService:
         return bool(user and user.integrations.slack and user.integrations.slack.slack_token)
 
     async def get_is_enabled(self, user: User) -> bool:
-        return bool(user.integrations.slack and user.integrations.slack.slack_token)
+        """Connected **and** switched on in the integration settings."""
+        slack = user.integrations.slack
+        return bool(slack and slack.slack_token and slack.enabled)
 
     async def start_focus(
         self,

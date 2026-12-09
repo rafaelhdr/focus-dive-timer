@@ -3,6 +3,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
 
+from focusdive_api.services.slack.schemas import (
+    DEFAULT_DND_EMOJI,
+    DEFAULT_DND_TEXT,
+    DEFAULT_SLACK_ENABLED,
+)
+
 from .mongoengine import User as MongoUser
 from .utils_crypto import encrypt_token
 
@@ -20,18 +26,18 @@ DEFAULT_PREFERENCES = {
 
 
 DEFAULT_SLACK_INTEGRATION = {
-    "slack_enabled": True,
-    "slack_dnd_emoji": ":no_bell:",
-    "slack_dnd_text": "Focus time!",
+    "slack_enabled": DEFAULT_SLACK_ENABLED,
+    "slack_dnd_emoji": DEFAULT_DND_EMOJI,
+    "slack_dnd_text": DEFAULT_DND_TEXT,
 }
 
 
 @dataclass(frozen=True)
 class SlackIntegration:
     slack_token: str
-    enabled: bool = True
-    dnd_emoji: str = ":no_bell:"
-    dnd_text: str = "Focus time!"
+    enabled: bool = DEFAULT_SLACK_ENABLED
+    dnd_emoji: str = DEFAULT_DND_EMOJI
+    dnd_text: str = DEFAULT_DND_TEXT
 
 
 @dataclass(frozen=True)

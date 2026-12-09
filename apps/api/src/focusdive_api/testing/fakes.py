@@ -210,6 +210,11 @@ class FakeSlackService:
     async def get_is_connected(self, user) -> bool:
         return self.connected_for_user_id.get(user.email, False)
 
+    async def get_is_enabled(self, user) -> bool:
+        """Same rule as ``SlackService``: connected and switched on."""
+        slack = user.integrations.slack
+        return bool(slack and slack.slack_token and slack.enabled)
+
     async def start_focus(self, **kwargs) -> bool:
         self.start_calls.append(kwargs)
         return True

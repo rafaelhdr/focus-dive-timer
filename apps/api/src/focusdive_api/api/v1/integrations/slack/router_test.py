@@ -1,5 +1,15 @@
 import asyncio
 
+from focusdive_api.services.slack.schemas import DEFAULT_DND_EMOJI, DEFAULT_DND_TEXT
+from focusdive_api.users.repo import DEFAULT_SLACK_INTEGRATION, SlackIntegration
+
+
+def test_repo_defaults_come_from_the_shared_slack_module() -> None:
+    assert DEFAULT_SLACK_INTEGRATION["slack_dnd_emoji"] == DEFAULT_DND_EMOJI
+    assert DEFAULT_SLACK_INTEGRATION["slack_dnd_text"] == DEFAULT_DND_TEXT
+    slack = SlackIntegration(slack_token="t")
+    assert (slack.dnd_emoji, slack.dnd_text) == (DEFAULT_DND_EMOJI, DEFAULT_DND_TEXT)
+
 
 class TestSlackConnect:
     def test_slack_connect_requires_auth(self, ctx) -> None:
@@ -176,6 +186,22 @@ class TestSlackPreferences:
             "slack_enabled": False,
             "slack_dnd_emoji": ":tomato:",
             "slack_dnd_text": "Deep work",
+        }
+
+    def test_slack_preferences_not_connected_returns_shared_defaults(self, ctx) -> None:
+        token = ctx.tokens.create_access_token(user_id="user_123")
+        ctx.user_repo.slack_token = ""
+
+        res = ctx.client.get(
+            "/v1/integrations/slack/preferences",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert res.status_code == 200
+        assert res.json() == {
+            "slack_enabled": False,
+            "slack_dnd_emoji": DEFAULT_DND_EMOJI,
+            "slack_dnd_text": DEFAULT_DND_TEXT,
         }
 
 
