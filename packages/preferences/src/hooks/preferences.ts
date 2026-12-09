@@ -55,7 +55,9 @@ export function useUpdatePreferences() {
       isAuthenticated ? updatePreferences(patch) : updatePreferencesLocal(patch),
 
     onMutate: async (patch) => {
-      await qc.invalidateQueries({ queryKey: preferencesQueryKey(isAuthenticated) });
+      // Cancel (not invalidate): an in-flight or triggered refetch would race
+      // the optimistic value below and could overwrite it with stale data.
+      await qc.cancelQueries({ queryKey: preferencesQueryKey(isAuthenticated) });
 
       const prev = qc.getQueryData<Preferences>(preferencesQueryKey(isAuthenticated));
 
