@@ -95,15 +95,7 @@ class MongoUserRepo:
             ),
         )
 
-    async def get_user(self, subject: str) -> User:
-        try:
-            doc = MongoUser.objects.get(email=subject)
-            logger.info(
-                f"Found user in DB: {doc.email} (beta: {getattr(doc, 'is_beta_user', False)})"
-            )
-        except MongoUser.DoesNotExist as e:
-            raise ValueError("User not found") from e
-
+    def _to_user(self, doc: MongoUser) -> User:
         return User(
             id=str(doc.id),
             email=doc.email,
@@ -114,6 +106,20 @@ class MongoUserRepo:
             preferences=getattr(doc, "preferences", {}) or {},
             timer=getattr(doc, "timer", {}) or {},
         )
+
+    async def _reload(self, user: User) -> User:
+        return self._to_user(MongoUser.objects.get(id=user.id))
+
+    async def get_user(self, subject: str) -> User | None:
+        try:
+            doc = MongoUser.objects.get(email=subject)
+            logger.info(
+                f"Found user in DB: {doc.email} (beta: {getattr(doc, 'is_beta_user', False)})"
+            )
+        except MongoUser.DoesNotExist:
+            return None
+
+        return self._to_user(doc)
 
     async def upsert_by_email(self, email: str) -> User:
         now = datetime.now(UTC)
@@ -127,24 +133,15 @@ class MongoUserRepo:
             set__updated=now,
         )
 
-        return User(
-            id=str(doc.id),
-            email=doc.email,
-            integrations=Integrations(
-                slack=self._build_slack_integration(doc),
-            ),
-            is_beta_user=bool(getattr(doc, "is_beta_user", False)),
-            preferences=getattr(doc, "preferences", {}) or {},
-            timer=getattr(doc, "timer", {}) or {},
-        )
+        return self._to_user(doc)
 
     async def update_preferences(self, user: User, new_prefs: dict) -> User:
         MongoUser.objects(id=user.id).update(set__preferences=new_prefs)
-        return MongoUser.objects.get(id=user.id)
+        return await self._reload(user)
 
     async def update_timer(self, user: User, new_timer: dict) -> User:
         MongoUser.objects(id=user.id).update(set__timer=new_timer)
-        return await self.get_user(user.email)
+        return await self._reload(user)
 
     async def update_slack_connection(
         self,
@@ -155,7 +152,7 @@ class MongoUserRepo:
         MongoUser.objects(id=user.id).update(
             set___slack_token=encrypted_token,
         )
-        return await self.get_user(user.email)
+        return await self._reload(user)
 
     async def update_slack_preferences(
         self,
@@ -170,7 +167,7 @@ class MongoUserRepo:
             set__integrations__slack_dnd_emoji=slack_dnd_emoji,
             set__integrations__slack_dnd_text=slack_dnd_text,
         )
-        return await self.get_user(user.email)
+        return await self._reload(user)
 
 
 def get_user_repo() -> UserRepo:
