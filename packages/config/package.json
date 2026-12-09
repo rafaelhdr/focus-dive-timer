@@ -23,6 +23,6 @@
   "license": "ISC",
   "packageManager": "pnpm@10.15.1",
   "devDependencies": {
-    "vite": "^7.3.8"
+    "vite": "^8.4.1"
   }
 }

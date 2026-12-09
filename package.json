@@ -27,13 +27,14 @@
     "openapi:convert": "pnpm --filter @focusdive/api-client run openapi:convert"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.5",
+    "@eslint/js": "^10.0.1",
     "dotenv-cli": "^11.1.0",
-    "eslint": "^9.39.5",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.4.26",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.0",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.74.0"
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.74.0",
+    "typescript7": "npm:typescript@^7.0.2"
   }
 }
