@@ -15,17 +15,17 @@ export default defineConfig(() => {
     ].filter(Boolean),
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "./src"),
+        "@": path.resolve(import.meta.dirname, "./src"),
       },
     },
     build: isExtension ? {
       // Extension-specific build configuration
       outDir: 'dist',
-      rollupOptions: {
+      rolldownOptions: {
         input: {
-          main: path.resolve(__dirname, 'index.html'),
-          offscreen: path.resolve(__dirname, "offscreen.html"),
-          background: path.resolve(__dirname, "src/background/index.ts"),
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          offscreen: path.resolve(import.meta.dirname, "offscreen.html"),
+          background: path.resolve(import.meta.dirname, "src/background/index.ts"),
         },
         output: {
           entryFileNames: (chunk) =>

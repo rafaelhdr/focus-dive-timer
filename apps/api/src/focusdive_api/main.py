@@ -26,9 +26,8 @@ if settings.sentry_dsn:
         traces_sampler=_traces_sampler,
         profile_session_sample_rate=1.0,
         profile_lifecycle="trace",
-        enable_logs=True,
         integrations=[
-            LoggingIntegration(sentry_logs_level=logging.INFO),
+            LoggingIntegration(level=logging.INFO),
         ],
     )
 
