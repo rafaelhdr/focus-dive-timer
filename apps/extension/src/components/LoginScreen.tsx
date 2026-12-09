@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Mail, ShieldCheck } from "lucide-react";
+import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { rateLimitMessage, useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
 import {
@@ -123,7 +123,7 @@ export const LoginScreen = () => {
               
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
                     Sending token...
                   </> : "Send Verification Token"}
               </Button>
@@ -135,7 +135,7 @@ export const LoginScreen = () => {
               
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
                     Verifying...
                   </> : "Verify & Sign In"}
               </Button>
