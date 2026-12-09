@@ -8,7 +8,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { Mail, ArrowRight, LoaderCircle, ArrowLeft } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { useRequestLoginToken, useVerifyLoginToken } from '@focusdive/auth';
+import { rateLimitMessage, useRequestLoginToken, useVerifyLoginToken } from '@focusdive/auth';
 
 
 type EmailFormValues = { email: string };
@@ -43,8 +43,8 @@ const Login = () => {
       setEmail(values.email);
       setCurrentStep('verification');
       toast.success(res.message)
-    } catch (_e) {
-      toast.error('Failed to request login code');
+    } catch (e) {
+      toast.error(rateLimitMessage(e) ?? 'Failed to request login code');
     }
   };
 
@@ -58,8 +58,8 @@ const Login = () => {
       });
 
       navigate('/');
-    } catch (_e) {
-      toast.error('Failed to verify code');
+    } catch (e) {
+      toast.error(rateLimitMessage(e) ?? 'Failed to verify code');
     }
   };
 

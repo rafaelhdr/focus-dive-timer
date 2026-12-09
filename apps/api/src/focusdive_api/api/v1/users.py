@@ -1,10 +1,11 @@
 import asyncio
 import secrets
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer
 from redis.asyncio import Redis
 
+from focusdive_api.core import rate_limit
 from focusdive_api.core.auth import get_current_subject
 from focusdive_api.core.jwt import TokenService, get_token_service
 from focusdive_api.core.redis import get_redis
@@ -23,11 +24,27 @@ router = APIRouter(tags=["users"])
 @router.post("/login")
 async def login(
     payload: LoginIn,
+    request: Request,
     background_tasks: BackgroundTasks,
     redis: Redis = Depends(get_redis),
     mailer: Mailer = Depends(get_mailer),
 ) -> LoginOut:
     email = payload.email
+
+    client_ip = request.client.host if request.client else "unknown"
+    await rate_limit.hit(
+        redis,
+        f"rl:login:ip:{client_ip}",
+        limit=settings.login_rate_limit_per_ip,
+        window_seconds=3600,
+    )
+    await rate_limit.hit(
+        redis,
+        f"rl:login:email:{rate_limit.rate_limit_key(email)}",
+        limit=settings.login_rate_limit_per_email,
+        window_seconds=settings.login_rate_window_seconds,
+    )
+
     code = str(secrets.randbelow(900000) + 100000)
 
     await redis.set(
@@ -53,6 +70,16 @@ async def verify(
 
     code_key = f"login_code:{email}"
     attempts_key = f"login_attempts:{email}"
+    # Unlike attempts_key, these are not cleared when /login issues a new code, so
+    # requesting fresh codes does not reset the backoff. Keys use the normalised
+    # email so case variants share one budget.
+    rl_email = rate_limit.rate_limit_key(email)
+    failures_key = f"rl:verify:fail:{rl_email}"
+    gate_key = f"rl:verify:gate:{rl_email}"
+
+    await rate_limit.claim_attempt(
+        redis, gate_key, failures_key, cap=settings.verify_backoff_max_seconds
+    )
 
     stored_code = await redis.get(code_key)
     if not stored_code:
@@ -78,7 +105,14 @@ async def verify(
             detail="Too many attempts",
         )
 
-    if token != stored_code:
+    if not secrets.compare_digest(token.encode(), stored_code.encode()):
+        await rate_limit.record_failure(
+            redis,
+            gate_key,
+            failures_key,
+            window_seconds=settings.verify_failure_window_seconds,
+            cap=settings.verify_backoff_max_seconds,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token",
@@ -88,7 +122,10 @@ async def verify(
     access = token_pair.access_token
     refresh = token_pair.refresh_token
 
-    await asyncio.gather(redis.delete(code_key, attempts_key), repo.upsert_by_email(email))
+    await asyncio.gather(
+        redis.delete(code_key, attempts_key, failures_key, gate_key),
+        repo.upsert_by_email(email),
+    )
 
     return VerifyOut(access_token=access, refresh_token=refresh)
 

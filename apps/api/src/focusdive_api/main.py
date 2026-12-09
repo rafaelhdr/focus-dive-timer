@@ -61,6 +61,8 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Let the web app and extension read the 429 back-off.
+        expose_headers=["Retry-After"],
     )
 
     @app.get("/health")

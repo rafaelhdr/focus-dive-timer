@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useToast } from "@/hooks/use-toast";
 import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
+import { rateLimitMessage, useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
 import {
   clearLoginFlow,
   setLoginEmail,
@@ -53,10 +53,11 @@ export const LoginScreen = () => {
         setLoginEmail(email),
       ]);
       setStep("token");
-    } catch (_) {
+    } catch (e) {
       toast({
         title: "Error",
-        description: "Failed to send verification token. Please try again.",
+        description:
+          rateLimitMessage(e) ?? "Failed to send verification token. Please try again.",
         variant: "destructive"
       });
     }
@@ -74,10 +75,10 @@ export const LoginScreen = () => {
       });
       await setLoginStep("email");
       setStep(null);
-    } catch (_) {
+    } catch (e) {
       toast({
         title: "Error",
-        description: "Invalid token. Please try again.",
+        description: rateLimitMessage(e) ?? "Invalid token. Please try again.",
         variant: "destructive"
       });
     }
