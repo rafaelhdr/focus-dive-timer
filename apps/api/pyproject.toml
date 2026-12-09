@@ -5,11 +5,12 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "cryptography>=50.0.2",
     "fastapi-mail>=1.6.8",
     "fastapi[standard]>=0.165.1",
     "httpx>=0.29.0",
     "mongoengine==0.29.3",
-    "python-jose[cryptography]>=3.5.0",
+    "pyjwt>=2.15.1",
     "redis>=8.2.0",
     "sentry-sdk[fastapi]>=3.0.2",
 ]
