@@ -6,8 +6,8 @@ import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 
 import IntegrationsInfoDialog from '@/components/IntegrationsInfoDialog';
-import { SiSlack } from 'react-icons/si';
-import { useNavigate } from 'react-router-dom';
+import { FaSlack } from 'react-icons/fa6';
+import { useNavigate } from 'react-router';
 import { Button } from "@focusdive/ui";
 import { useSlackPreferences } from "@/hooks/useSlack";
 
@@ -72,7 +72,7 @@ const Index = () => {
               className="p-2 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
               title="Slack Integration"
             >
-              <SiSlack
+              <FaSlack
                 className={`h-5 w-5 transition-colors ${slackEnabled
                     ? "text-[#4A154B] hover:text-[#4A154B]/80"
                     : "text-muted-foreground hover:text-foreground"
