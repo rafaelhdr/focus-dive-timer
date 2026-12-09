@@ -1,3 +1,18 @@
+import os
+
+# `settings = Settings()` runs at import time and requires these variables.
+# Provide dummy values so `uv run pytest` works without exporting anything.
+# Tests use fakes for Mongo, Redis, Slack and JWT; real values are never needed.
+for _key, _value in {
+    "FOCUSDIVE_JWT_SECRET": "test-jwt-secret",
+    "FOCUSDIVE_MONGO_URI": "mongodb://localhost:27017",
+    "FOCUSDIVE_MONGO_DB": "focusdive_test",
+    "FOCUSDIVE_SLACK_CLIENT_ID": "test-slack-client-id",
+    "FOCUSDIVE_SLACK_CLIENT_SECRET": "test-slack-client-secret",
+    "FOCUSDIVE_SLACK_REDIRECT_URI": "http://localhost:8080/slack/connect",
+}.items():
+    os.environ.setdefault(_key, _value)
+
 from dataclasses import dataclass
 
 import pytest
