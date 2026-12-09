@@ -1,5 +1,5 @@
 import { useSlackConnect } from '@/hooks/useSlackConnect';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { Button } from "@focusdive/ui";
 import { FaSlack } from 'react-icons/fa6';
 import { Home } from 'lucide-react';
