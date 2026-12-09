@@ -29,11 +29,6 @@ if settings.sentry_dsn:
         ],
     )
 
-origins = [
-    "https://focusdive.app",
-    "http://localhost:8080",
-]
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -56,11 +51,14 @@ def create_app() -> FastAPI:
     app.include_router(ws_router)
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^(chrome-extension|moz-extension)://[a-z0-9-]+$",
-        allow_origins=origins,
-        allow_credentials=True,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_origins=settings.cors_origins,
+        # Auth is a bearer header, not cookies, so no credentialed CORS.
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Let the web app and extension read the 429 back-off.
+        expose_headers=["Retry-After"],
     )
 
     @app.get("/health")
