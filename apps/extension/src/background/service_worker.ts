@@ -1,54 +1,75 @@
-import { formatRemainingTime, type TimerMode } from "@focusdive/timer";
+import { formatRemainingTime, timerEvents } from "@focusdive/timer";
 import { clearBadge, setBadge } from "../libs/badge";
-import { timerEvents } from "@focusdive/timer";
+import { clearAlarm, createAlarm } from "../browser/alarms";
+import { getState } from "./state";
+import { claimFinish } from "./commands";
+import { resumeAction } from "./schedule";
 
-let intervalId: number | null = null;
-let endsAt: number | null = null;
-let mode: TimerMode = "focus";
+// Fires at endsAt and wakes a terminated service worker / unloaded event page.
+export const FINISH_ALARM = "focusdive:timer-finish";
+// Wakes the background every minute so the (minute-resolution) badge keeps
+// updating even after the browser has stopped the worker.
+export const BADGE_ALARM = "focusdive:badge-refresh";
 
-async function tick() {
-  if (!endsAt) {
-    await clearBadge();
-    stopCountdown();
-    return;
-  }
+// Per-second badge updates while the background happens to be alive. Never
+// relied on for completion: it dies with the worker.
+let intervalId: ReturnType<typeof setInterval> | null = null;
 
-  const text = formatRemainingTime({
-    isRunning: true,
-    endsAt,
-    remainingTime: 0,
-    format: "badge",
-  });
-
-  if (!text) {
-    await clearBadge();
-    timerEvents.emit("timer_finished", { mode, endsAt });
-    stopCountdown();
-    return;
-  }
-
-  await setBadge(text, mode);
-}
-
-export function startCountdown(nextEndsAt: number, nextMode: TimerMode) {
-  stopCountdown();
-
-  endsAt = nextEndsAt;
-  mode = nextMode;
-
-  void tick();
-
-  intervalId = setInterval(() => {
-    void tick();
-  }, 1000) as unknown as number;
-}
-
-export function stopCountdown() {
+function stopInterval() {
   if (intervalId !== null) {
-    clearBadge();
     clearInterval(intervalId);
     intervalId = null;
   }
+}
 
-  endsAt = null;
+async function stopCountdown() {
+  stopInterval();
+  await Promise.all([clearAlarm(FINISH_ALARM), clearAlarm(BADGE_ALARM), clearBadge()]);
+}
+
+// Reconciles badge, alarms and finish handling with the current state. Safe to
+// call any number of times (popup sync, alarm wake, interval tick, startup).
+export async function tick(): Promise<void> {
+  const s = getState();
+  const action = resumeAction(s, Date.now());
+
+  if (action === "countdown" && s.endsAt) {
+    const text = formatRemainingTime({
+      isRunning: true,
+      endsAt: s.endsAt,
+      remainingTime: 0,
+      format: "badge",
+    });
+    await setBadge(text ?? "", s.mode);
+    return;
+  }
+
+  await stopCountdown();
+  if (!s.endsAt) return;
+
+  if (action === "finish") {
+    if (await claimFinish(s.endsAt)) {
+      timerEvents.emit("timer_finished", { mode: s.mode, endsAt: s.endsAt });
+    }
+  } else if (action === "expire") {
+    await claimFinish(s.endsAt);
+  }
+}
+
+export async function startCountdown(): Promise<void> {
+  const { endsAt } = getState();
+  if (resumeAction(getState(), Date.now()) !== "countdown" || !endsAt) {
+    await tick();
+    return;
+  }
+
+  // Re-creating an alarm with the same name replaces it.
+  await Promise.all([
+    createAlarm(FINISH_ALARM, { when: endsAt }),
+    createAlarm(BADGE_ALARM, { periodInMinutes: 1 }),
+  ]);
+
+  stopInterval();
+  intervalId = setInterval(() => void tick(), 1000);
+  await tick();
 }

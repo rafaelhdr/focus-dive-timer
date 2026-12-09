@@ -1,5 +1,5 @@
 import { TimerMode } from "@focusdive/timer";
-import { setState } from "./state";
+import { getState, restoreState, setState } from "./state";
 import { type TimerSyncPayload } from "../types";
 
 export async function applyTimerSync(synced: TimerSyncPayload) {
@@ -18,8 +18,13 @@ export async function applyTimerSync(synced: TimerSyncPayload) {
   });
 }
 
-export async function markTimerFinished(endsAt: number) {
+// Records that the session ending at `endsAt` has been handled. Returns false if
+// it already was (e.g. both the countdown tick and the alarm noticed it).
+export async function claimFinish(endsAt: number): Promise<boolean> {
+  await restoreState();
+  if (getState().lastFinishedEndsAt === endsAt) return false;
   await setState({ lastFinishedEndsAt: endsAt });
+  return true;
 }
 
 export async function restartTimerStore(nextMode: TimerMode, durationMinutes: number) {

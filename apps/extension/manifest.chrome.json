@@ -5,6 +5,7 @@
   "description": "Block distractions and enable deep work with FocusDive",
 
   "permissions": [
+    "alarms",
     "offscreen",
     "storage"
   ],
