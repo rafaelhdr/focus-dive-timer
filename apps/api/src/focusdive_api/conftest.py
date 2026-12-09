@@ -13,24 +13,24 @@ for _key, _value in {
 }.items():
     os.environ.setdefault(_key, _value)
 
-from dataclasses import dataclass  # noqa: E402
+from dataclasses import dataclass
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi.testclient import TestClient
 
-from focusdive_api.core.jwt import get_token_service  # noqa: E402
-from focusdive_api.core.redis import get_redis  # noqa: E402
-from focusdive_api.emails.deps import get_mailer  # noqa: E402
-from focusdive_api.main import app  # noqa: E402
-from focusdive_api.services.slack.service import get_slack_service  # noqa: E402
-from focusdive_api.testing.fakes import (  # noqa: E402
+from focusdive_api.core.jwt import get_token_service
+from focusdive_api.core.redis import get_redis
+from focusdive_api.emails.deps import get_mailer
+from focusdive_api.main import app
+from focusdive_api.services.slack.service import get_slack_service
+from focusdive_api.testing.fakes import (
     FakeMailer,
     FakeRedis,
     FakeSlackService,
     FakeTokenService,
     FakeUserRepo,
 )
-from focusdive_api.users.repo import get_user_repo  # noqa: E402
+from focusdive_api.users.repo import get_user_repo
 
 EMAIL = "test@focusdive.app"
 SLACK_TOKEN = "xoxp-fake-token-for-testing"

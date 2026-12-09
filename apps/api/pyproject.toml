@@ -44,6 +44,10 @@ ignore = [
     "N999",  # extract-openapi is a script, not a module
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# conftest.py sets dummy FOCUSDIVE_* env vars before importing the app.
+"**/conftest.py" = ["E402"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["focusdive_api"]
 
