@@ -100,7 +100,7 @@ const Navigation: React.FC = () => {
               {user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="relative h-8 w-8 rounded-full">
+                    <Button variant="ghost" size="sm" className="relative h-8 w-8 rounded-full" aria-label="Account menu">
                       <Avatar className="h-8 w-8">
                         <AvatarFallback className="bg-primary text-primary-foreground">
                           <UserRound className="h-4 w-4" />
@@ -162,7 +162,7 @@ const Navigation: React.FC = () => {
               {user ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="sm" className="relative h-8 w-8 rounded-full">
+                    <Button variant="ghost" size="sm" className="relative h-8 w-8 rounded-full" aria-label="Account menu">
                       <Avatar className="h-8 w-8">
                         <AvatarFallback className="bg-primary text-primary-foreground">
                           <UserRound className="h-4 w-4" />
