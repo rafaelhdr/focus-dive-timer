@@ -1,9 +1,12 @@
 import { test, expect } from "../../fixtures/web";
 
-// The page clock is faked, so minutes pass instantly and deterministically.
+// The page clock is faked and paused, so time only moves when a test says so.
+// Pausing at .500 s matters: start() rounds the end time up to the next full
+// second, so the display then reads exactly 24:00 one minute later.
 test.beforeEach(async ({ page }) => {
-  await page.clock.install();
+  await page.clock.install({ time: new Date("2026-01-01T09:00:00.000Z") });
   await page.goto("/");
+  await page.clock.pauseAt(new Date("2026-01-01T09:00:30.500Z"));
   await expect(page.getByText("25:00", { exact: true })).toBeVisible();
 });
 

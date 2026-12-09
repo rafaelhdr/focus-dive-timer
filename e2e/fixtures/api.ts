@@ -1,4 +1,7 @@
 import type { BrowserContext, Page, Request, Route } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { API_ORIGIN } from "../vite/shared";
 
 // Fake FocusDive API. Response shapes follow packages/api-client/openapi.json
 // (LoginOut, VerifyOut, MeOut, UserPreferencesInOut, SlackPreferencesInOut,
@@ -35,13 +38,20 @@ export type ApiMock = {
   on: (key: string, handler: Handler) => void;
 };
 
+// Mirror the real API's CORS policy, read from its CORSMiddleware setup, so a
+// client that sends credentials the server does not allow fails here too.
+const API_ALLOWS_CREDENTIALS = /allow_credentials\s*=\s*True/.test(
+  readFileSync(path.resolve(import.meta.dirname, "../../apps/api/src/focusdive_api/main.py"), "utf8"),
+);
+
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers()["origin"] ?? "*";
   return {
     "access-control-allow-origin": origin,
-    "access-control-allow-credentials": "true",
+    ...(API_ALLOWS_CREDENTIALS ? { "access-control-allow-credentials": "true" } : {}),
     "access-control-allow-headers": "authorization, content-type",
     "access-control-allow-methods": "GET, POST, PUT, OPTIONS",
+    "access-control-expose-headers": "Retry-After",
   };
 }
 
@@ -69,8 +79,11 @@ export async function mockApi(target: Page | BrowserContext): Promise<ApiMock> {
     on: (key, handler) => void handlers.set(key, handler),
   };
 
-  // Match on the path only, so the suite works whatever VITE_API_URL was baked in.
-  await target.route(/^https?:\/\/[^/]+\/v1\//, async (route: Route) => {
+  // Safety net: only the app itself (127.0.0.1) may be reached. Registered
+  // first, so the more specific routes registered after it take precedence.
+  await target.route(/^https?:\/\/(?!127\.0\.0\.1[:/])/, (route) => route.abort("blockedbyclient"));
+
+  await target.route(`${API_ORIGIN}/v1/**`, async (route: Route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") {
       return route.fulfill({ status: 204, headers: corsHeaders(request) });
@@ -83,10 +96,10 @@ export async function mockApi(target: Page | BrowserContext): Promise<ApiMock> {
     await route.fulfill({ status, headers: corsHeaders(request), json: body });
   });
 
-  // The timer socket: answer get_timer and echo timer_data back as
-  // timer_updated, like the real server does.
-  await target.routeWebSocket(/\/ws\/timer/, (ws) => {
-    let timer: Json = { mode: "focus", isRunning: false, endsAt: null, remainingTime: 25 * 60 * 1000 };
+  // The timer socket: answer get_timer with a new user's timer (DEFAULT_TIMER
+  // in apps/api) and echo timer_data back as timer_updated, like the server.
+  await target.routeWebSocket(`${API_ORIGIN.replace(/^http/, "ws")}/ws/timer**`, (ws) => {
+    let timer: Json = { mode: "focus", isRunning: false, endsAt: null, remainingTime: null };
     ws.onMessage((raw) => {
       const msg = JSON.parse(String(raw)) as { event: string; data?: Json };
       mock.wsMessages.push(msg);

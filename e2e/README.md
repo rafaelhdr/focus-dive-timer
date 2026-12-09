@@ -11,8 +11,6 @@ From the repo root:
 
 ```bash
 pnpm install
-cp -n .env.example .env       # if you have no .env yet
-pnpm config:build             # the apps read the API URL from packages/config/dist
 pnpm --dir e2e exec playwright install chromium   # once, if Chromium is not installed
 
 pnpm e2e                      # everything
@@ -34,6 +32,13 @@ screenshots of failed tests are saved in `e2e/test-results/`.
   headless, `channel: "chromium"`) with the extension loaded and opens its popup page.
 
 Builds go to `e2e/.output`, so your `apps/*/dist` folders are not touched.
+
+Both builds use their own env (`vite/shared.ts`), not `.env`: the API is
+`http://127.0.0.1:59999`, where nothing listens, and `@focusdive/config` is
+compiled from source (`vite/*.config.ts` wrap the apps' Vite configs). So no
+`.env` or `pnpm config:build` is needed, and a request the fake API does not
+answer can never reach a real API. The fake API also aborts every request to a
+host other than 127.0.0.1, except the stubbed third-party scripts and fonts.
 
 ## Writing tests
 

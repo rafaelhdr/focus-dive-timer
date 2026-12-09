@@ -1,11 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
+import { BUILD_ENV, WEB_ORIGIN } from "./vite/shared";
 
-// The suite builds the apps itself into e2e/.output so it never touches
-// apps/*/dist. The API base URL comes from packages/config (baked in by
-// `pnpm config:build`), so run that first. No backend is needed: every API
-// and WebSocket call is answered by fixtures/api.ts.
-const WEB_PORT = 4173;
+// The suite builds the apps itself into e2e/.output, so it never touches
+// apps/*/dist, and with its own env (vite/shared.ts), so it does not depend on
+// .env or `pnpm config:build`. No backend is needed: every API and WebSocket
+// call is answered by fixtures/api.ts.
+const WEB_PORT = new URL(WEB_ORIGIN).port;
 const WEB_OUT = "../../e2e/.output/web"; // relative to apps/web
+const VITE_WEB = "--config ../../e2e/vite/web.config.ts";
 
 export default defineConfig({
   testDir: "./tests",
@@ -22,7 +24,7 @@ export default defineConfig({
     {
       name: "web",
       testMatch: "web/**/*.spec.ts",
-      use: { ...devices["Desktop Chrome"], baseURL: `http://127.0.0.1:${WEB_PORT}` },
+      use: { ...devices["Desktop Chrome"], baseURL: WEB_ORIGIN },
     },
     {
       name: "extension-build",
@@ -36,11 +38,10 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      `pnpm --dir ../apps/web exec vite build --outDir ${WEB_OUT} --emptyOutDir --logLevel warn` +
-      ` && pnpm --dir ../apps/web exec vite preview --outDir ${WEB_OUT} --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
-    url: `http://127.0.0.1:${WEB_PORT}`,
-    // Keep Sentry off so a placeholder DSN in .env cannot log errors.
-    env: { VITE_SENTRY_DSN: "" },
+      `pnpm --dir ../apps/web exec vite build ${VITE_WEB} --outDir ${WEB_OUT} --emptyOutDir --logLevel warn` +
+      ` && pnpm --dir ../apps/web exec vite preview ${VITE_WEB} --outDir ${WEB_OUT} --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
+    url: WEB_ORIGIN,
+    env: BUILD_ENV,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },
