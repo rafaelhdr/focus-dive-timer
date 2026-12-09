@@ -38,10 +38,10 @@ async def on_trigger(
     is_slack_enabled = await slack_service.get_is_enabled(user)
 
     if not is_slack_enabled:
-        logger.info(f"Slack integration not enabled for user {user.email}")
+        logger.info("Slack integration not enabled for user %s", user.id)
         return
     if not user.integrations.slack or not user.integrations.slack.slack_token:
-        logger.info(f"Slack integration not properly configured for user {user.email}")
+        logger.info("Slack integration not properly configured for user %s", user.id)
         return
 
     slack_token = user.integrations.slack.slack_token
@@ -53,7 +53,7 @@ async def on_trigger(
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
         duration_minutes = max(1, math.ceil((ends_at - now_ms) / 1000 / 60))
         await slack_service.start_focus(
-            user_reference=user.email,
+            user_reference=user.id,
             duration_minutes=duration_minutes,
             user_token=slack_token,
             dnd_text=dnd_text,
@@ -61,6 +61,6 @@ async def on_trigger(
         )
     else:
         await slack_service.stop_focus(
-            user_reference=user.email,
+            user_reference=user.id,
             user_token=slack_token,
         )

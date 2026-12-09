@@ -98,8 +98,8 @@ class MongoUserRepo:
     async def get_user(self, subject: str) -> User:
         try:
             doc = MongoUser.objects.get(email=subject)
-            logger.info(
-                f"Found user in DB: {doc.email} (beta: {getattr(doc, 'is_beta_user', False)})"
+            logger.debug(
+                "Found user in DB: %s (beta: %s)", doc.id, getattr(doc, "is_beta_user", False)
             )
         except MongoUser.DoesNotExist as e:
             raise ValueError("User not found") from e
