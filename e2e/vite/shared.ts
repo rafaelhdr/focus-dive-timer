@@ -15,6 +15,7 @@ export const BUILD_ENV = {
   VITE_DEBUG: "false",
 };
 
+// TODO(#23): remove alias once config is source-only.
 // Compile @focusdive/config from source so BUILD_ENV is what ends up in the
 // bundle, not whatever a previous `pnpm config:build` baked into its dist.
 export const e2eOverrides: UserConfig = {

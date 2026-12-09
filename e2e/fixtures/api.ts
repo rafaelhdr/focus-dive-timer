@@ -40,9 +40,21 @@ export type ApiMock = {
 
 // Mirror the real API's CORS policy, read from its CORSMiddleware setup, so a
 // client that sends credentials the server does not allow fails here too.
-const API_ALLOWS_CREDENTIALS = /allow_credentials\s*=\s*True/.test(
-  readFileSync(path.resolve(import.meta.dirname, "../../apps/api/src/focusdive_api/main.py"), "utf8"),
-);
+// TODO(#22): replace with constant false once #22 merges.
+const API_MAIN_PY = path.resolve(import.meta.dirname, "../../apps/api/src/focusdive_api/main.py");
+const API_ALLOWS_CREDENTIALS = (() => {
+  const match = readFileSync(API_MAIN_PY, "utf8").match(
+    // Within the add_middleware(CORSMiddleware, ...) call: stop at the next add_middleware(.
+    /add_middleware\(\s*CORSMiddleware\s*,(?:(?!add_middleware\()[\s\S])*?\ballow_credentials\s*=\s*(True|False)\b/,
+  );
+  if (!match) {
+    throw new Error(
+      `e2e fake API: could not find allow_credentials=True|False in the add_middleware(CORSMiddleware, ...) call in ${API_MAIN_PY}. ` +
+        "Update the CORS mirroring in e2e/fixtures/api.ts.",
+    );
+  }
+  return match[1] === "True";
+})();
 
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers()["origin"] ?? "*";
