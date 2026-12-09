@@ -62,7 +62,8 @@ services:
       FOCUSDIVE_SENTRY_DSN: "${SENTRY_DSN:-}"
       # Comma-separated browser origins allowed by CORS. Extensions are matched by
       # FOCUSDIVE_CORS_ORIGIN_REGEX (any id by default); in production pin it to the
-      # store ids, e.g. ^(chrome-extension://<chrome-id>|moz-extension://<firefox-uuid>)$
+      # Chrome store id, e.g. ^(chrome-extension://<chrome-id>|moz-extension://[a-z0-9-]+)$
+      # (Firefox moz-extension UUIDs are random per install, so they stay a pattern.)
       FOCUSDIVE_CORS_ORIGINS: "${CORS_ORIGINS:-http://localhost:8080}"
     depends_on:
       db:
