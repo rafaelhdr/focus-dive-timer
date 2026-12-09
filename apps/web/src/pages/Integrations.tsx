@@ -1,17 +1,17 @@
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { slackAuthUrl } from '@focusdive/config';
 import { useAuthStore } from "@focusdive/auth";
 import { Button } from "@focusdive/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { CheckCircle, Info } from 'lucide-react';
-import { SiSlack } from 'react-icons/si';
+import { CircleCheckBig, Info } from 'lucide-react';
+import { FaSlack } from 'react-icons/fa6';
 import { useToast } from '@/hooks/use-toast';
 import { useSlackConnectionStatus } from '@/hooks/useSlack';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { useMe } from '@focusdive/auth';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import IntegrationsInfoDialog from '@/components/IntegrationsInfoDialog';
 import SlackConfigForm from '@/components/SlackConfigForm';
 import SlackDisconnectDialog from '@/components/SlackDisconnectDialog';
@@ -70,7 +70,7 @@ const Integrations = () => {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                  <SiSlack className="h-5 w-5" />
+                  <FaSlack className="h-5 w-5" />
                   Slack Integration
                 </CardTitle>
                 <CardDescription>
@@ -103,7 +103,7 @@ const Integrations = () => {
                   <div>
                     <div className="space-y-4 mb-6">
                       <Alert className="bg-green-50 border-green-200 dark:bg-green-900/20 dark:border-green-900">
-                        <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
+                        <CircleCheckBig className="h-5 w-5 text-green-600 dark:text-green-400" />
                         <AlertTitle>Connected to Slack</AlertTitle>
                         <AlertDescription>
                           Your Slack account is connected and ready to use with Focus Dive.
@@ -133,7 +133,7 @@ const Integrations = () => {
                           className="gap-2" 
                           disabled={!user}
                         >
-                          <SiSlack className="h-4 w-4" />
+                          <FaSlack className="h-4 w-4" />
                           Connect to Slack
                         </Button>
                         <SlackPermissionsDialog />

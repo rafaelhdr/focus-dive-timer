@@ -15,13 +15,13 @@
     "openapi:convert": "openapi-typescript --output src/__generated__/openapi.ts openapi.json"
   },
   "devDependencies": {
-    "openapi-typescript": "^7.12.0",
-    "typescript": "^5.9.3"
+    "openapi-typescript": "^7.13.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "dependencies": {
-    "@focusdive/config": "workspace:*",
     "@focusdive/auth-token": "workspace:*",
-    "openapi-fetch": "^0.16.0",
+    "@focusdive/config": "workspace:*",
+    "openapi-fetch": "^0.17.0",
     "openapi-react-query": "^0.5.4"
   }
 }
