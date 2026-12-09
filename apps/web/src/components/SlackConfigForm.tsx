@@ -28,8 +28,10 @@ interface SlackConfigFormProps {
 
 const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthenticated }) => {
   const [slackEnabled, setSlackEnabled] = useState<boolean>(false);
-  const [selectedEmoji, setSelectedEmoji] = useState<string>(":person_in_lotus_position:");
-  const [statusText, setStatusText] = useState<string>("Focus time");
+  // Defaults live in the API (services/slack/schemas.py); GET /preferences returns them
+  // until the user saves their own values, so nothing is hard-coded here.
+  const [selectedEmoji, setSelectedEmoji] = useState<string>("");
+  const [statusText, setStatusText] = useState<string>("");
   const { toast } = useToast();
   const slackTestMutation = useSlackTest();
   const updateSlackPreferencesMutation = useUpdateSlackPreferences();
@@ -38,11 +40,9 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
   useEffect(() => {
     if (!isConnected || !isAuthenticated || !preferences) return;
 
-    setSlackEnabled(preferences.slack_enabled ?? false);
-    setSelectedEmoji(
-      preferences.slack_dnd_emoji ?? ":person_in_lotus_position:",
-    );
-    setStatusText(preferences.slack_dnd_text ?? "Focus time");
+    setSlackEnabled(preferences.slack_enabled);
+    setSelectedEmoji(preferences.slack_dnd_emoji);
+    setStatusText(preferences.slack_dnd_text);
   }, [isConnected, isAuthenticated, preferences]);
 
   const handleSave = async (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -126,7 +126,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
   // Get the icon for the currently selected emoji
   const getSelectedEmojiIcon = (): string => {
     const found = emojiOptions.find(emoji => emoji.value === selectedEmoji);
-    return found ? found.icon : "🧘";
+    return found ? found.icon : selectedEmoji;
   };
 
   // Determine if form fields should be disabled
@@ -186,7 +186,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
           Text that will show in your Slack status during focus time.
         </p>
         <Input
-          placeholder="Focus time"
+          placeholder="Status text"
           value={statusText}
           onChange={(e) => setStatusText(e.target.value)}
           className="max-w-md"
@@ -237,7 +237,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
               <div className="flex items-center justify-center w-8 h-8">
                 {getSelectedEmojiIcon()}
               </div>
-              <span className="font-medium text-sm">{statusText || "Focus time"}</span>
+              <span className="font-medium text-sm">{statusText}</span>
             </div>
             
             {/* Test buttons */}

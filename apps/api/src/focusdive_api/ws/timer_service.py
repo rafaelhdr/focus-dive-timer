@@ -45,9 +45,9 @@ async def on_trigger(
         return
 
     slack_token = user.integrations.slack.slack_token
-    slack_prefs = (user.preferences or {}).get("slack", {})
-    dnd_text = slack_prefs.get("dnd_text", DEFAULT_DND_TEXT)
-    dnd_emoji = slack_prefs.get("dnd_emoji", DEFAULT_DND_EMOJI)
+    # Saved via PUT /integrations/slack/preferences; an empty value falls back to the default.
+    dnd_text = user.integrations.slack.dnd_text or DEFAULT_DND_TEXT
+    dnd_emoji = user.integrations.slack.dnd_emoji or DEFAULT_DND_EMOJI
 
     if mode == "focus" and ends_at is not None:
         now_ms = int(datetime.now(UTC).timestamp() * 1000)
