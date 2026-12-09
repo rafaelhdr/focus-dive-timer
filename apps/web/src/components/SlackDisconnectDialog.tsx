@@ -11,7 +11,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { Unlink } from 'lucide-react';
+import { LinkBroken } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useSlackDisconnect } from '@/hooks/useSlack';
 
@@ -43,7 +43,7 @@ const SlackDisconnectDialog: React.FC<SlackDisconnectDialogProps> = ({ onDisconn
     <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
       <AlertDialogTrigger asChild>
         <Button variant="outline" className="gap-2 text-destructive hover:text-destructive">
-          <Unlink className="h-4 w-4" />
+          <LinkBroken className="h-4 w-4" />
           Disconnect
         </Button>
       </AlertDialogTrigger>
