@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 
-from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, WebSocketException
 
 from focusdive_api.core.auth import get_current_subject_ws
 from focusdive_api.timer.schemas import DEFAULT_TIMER, TimerState
@@ -22,7 +22,10 @@ async def ws_timer(
     repo: UserRepo = Depends(get_user_repo),
 ):
     user = await repo.get_user(subject)
-    room = user.email if user else f"guest:{id(ws)}"
+    if user is None:
+        # Valid token but the account is gone: reject like REST's 404 / an auth failure.
+        raise WebSocketException(code=4401, reason="User not found")
+    room = user.email
     await manager.connect(ws, room)
     logger.info(f"WS connected to room {room}")
 

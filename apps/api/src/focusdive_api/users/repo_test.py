@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from focusdive_api.users import repo as repo_module
-from focusdive_api.users.repo import MongoUserRepo, User
+from focusdive_api.users.repo import DEFAULT_PREFERENCES, MongoUserRepo, User
 
 MongoUser = repo_module.MongoUser
 
@@ -30,6 +30,20 @@ class _StubObjects:
     def __call__(self, **filters) -> _StubObjects:
         self._filter = filters
         return self
+
+    def modify(self, *, new: bool, upsert: bool, **changes) -> SimpleNamespace:
+        assert new and upsert
+        found = self._matches(self._filter)
+        if found:
+            doc = found[0]
+        else:
+            doc = _doc(email=self._filter["email"])
+            doc.id = f"new-{len(self.docs)}"
+            for key, value in changes.items():
+                if key.startswith("set_on_insert__"):
+                    setattr(doc, key.removeprefix("set_on_insert__"), value)
+            self.docs.append(doc)
+        return doc
 
     def update(self, **changes) -> None:
         for doc in self._matches(self._filter):
@@ -90,3 +104,16 @@ def test_update_timer_returns_domain_user(stub_objects) -> None:
 
     assert isinstance(updated, User)
     assert updated.timer == {"mode": "focus"}
+
+
+def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:
+    repo = MongoUserRepo()
+
+    created = asyncio.run(repo.upsert_by_email("new@focusdive.app"))
+    again = asyncio.run(repo.upsert_by_email("new@focusdive.app"))
+
+    assert isinstance(created, User)
+    assert created.email == "new@focusdive.app"
+    assert created.preferences == DEFAULT_PREFERENCES
+    assert again.id == created.id
+    assert len(stub_objects.docs) == 2

@@ -1,9 +1,9 @@
 """A valid token whose user no longer exists must get 404, not 500 (finding A22)."""
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from focusdive_api.api.v1.schemas import UserPreferencesInOut
-from focusdive_api.timer.schemas import DEFAULT_TIMER
 from focusdive_api.users.repo import DEFAULT_PREFERENCES
 
 TIMER = {"is_running": False, "ends_at": None, "mode": "focus", "remaining_time": 1500}
@@ -35,15 +35,17 @@ def test_missing_user_returns_404(ctx, method, path, body) -> None:
     assert ctx.slack.exchange_calls == []
 
 
-def test_ws_missing_user_gets_guest_room_with_default_timer(ctx) -> None:
+def test_ws_missing_user_is_closed_with_4401(ctx) -> None:
     ctx.user_repo.exists = False
     token = ctx.tokens.create_access_token(user_id="deleted@focusdive.app")
 
-    with ctx.client.websocket_connect(f"/ws/timer?token={token}") as ws:
-        ws.send_json({"event": "get_timer"})
-        msg = ws.receive_json()
+    with (
+        pytest.raises(WebSocketDisconnect) as exc,
+        ctx.client.websocket_connect(f"/ws/timer?token={token}"),
+    ):
+        pass
 
-    assert msg == {"event": "timer_state", "data": DEFAULT_TIMER}
+    assert exc.value.code == 4401
 
 
 def test_preferences_update_is_visible_on_next_read(ctx) -> None:
