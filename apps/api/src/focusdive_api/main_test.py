@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from focusdive_api.core.settings import Settings, settings
 from focusdive_api.main import create_app
@@ -53,3 +54,11 @@ def test_cors_origins_env_is_comma_separated(monkeypatch):
     monkeypatch.setenv("FOCUSDIVE_CORS_ORIGINS", f"https://focusdive.app/, {STAGING}")
 
     assert Settings().cors_origins == ["https://focusdive.app", STAGING]  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("raw", ["", " , "])
+def test_empty_cors_origins_env_is_rejected(monkeypatch, raw):
+    monkeypatch.setenv("FOCUSDIVE_CORS_ORIGINS", raw)
+
+    with pytest.raises(ValidationError, match="cors_origins is empty"):
+        Settings()  # type: ignore[call-arg]

@@ -47,7 +47,13 @@ class Settings(BaseSettings):
     @classmethod
     def _split_cors_origins(cls, value: object) -> object:
         if isinstance(value, str):
-            return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+            value = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+            if not value:
+                # An empty list would silently block every browser origin.
+                raise ValueError(
+                    "cors_origins is empty: set FOCUSDIVE_CORS_ORIGINS to comma-separated "
+                    "origins (e.g. https://focusdive.app) or unset it to use the defaults"
+                )
         return value
 
 
