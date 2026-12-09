@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from jose import JWTError
+from jwt import InvalidTokenError
 
 from focusdive_api.emails.deps import Mailer
 from focusdive_api.users.repo import (
@@ -181,9 +181,9 @@ class FakeTokenService:
         """Tokens look like ``<type>:<sub>``; the type must match, like the real service."""
         token_type, _, subject = token.partition(":")
         if token_type not in ("access", "refresh") or not subject:
-            raise JWTError("Invalid token")
+            raise InvalidTokenError("Invalid token")
         if token_type != expected_type:
-            raise JWTError("Unexpected token type")
+            raise InvalidTokenError("Unexpected token type")
         return {"sub": subject, "type": token_type}
 
     def issue_token_pair(self, *, user_id: str):
