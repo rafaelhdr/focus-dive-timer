@@ -1,6 +1,7 @@
 """MongoUserRepo contract tests, with the mongoengine ``MongoUser`` replaced by an in-memory stub."""
 
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -149,3 +150,34 @@ def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:
     assert created.preferences == DEFAULT_PREFERENCES
     assert again.id == created.id
     assert len(stub_objects.docs) == 2
+
+
+def test_repo_calls_do_not_block_the_event_loop(stub_objects, monkeypatch) -> None:
+    """A slow Mongo round-trip must not freeze other coroutines (WebSockets) (A21)."""
+    fast_get = stub_objects.get
+
+    def slow_get(**filters):
+        time.sleep(0.3)  # a blocking PyMongo call
+        return fast_get(**filters)
+
+    monkeypatch.setattr(stub_objects, "get", slow_get)
+
+    async def scenario() -> tuple[User | None, int]:
+        ticks = 0
+
+        async def ticker() -> None:
+            nonlocal ticks
+            while True:
+                await asyncio.sleep(0.01)
+                ticks += 1
+
+        task = asyncio.create_task(ticker())
+        user = await MongoUserRepo().get_user("a@focusdive.app")
+        task.cancel()
+        return user, ticks
+
+    user, ticks = asyncio.run(scenario())
+
+    assert user is not None
+    # Blocking the loop would leave the ticker at 0; off the loop it ticks ~30 times.
+    assert ticks >= 10
