@@ -9,13 +9,15 @@ check or for debugging.
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from functools import lru_cache
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from mongoengine.connection import get_db
+from pymongo import MongoClient
 from redis.asyncio import Redis
 
 from focusdive_api.core.redis import get_redis
+from focusdive_api.core.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +28,26 @@ router = APIRouter(prefix="/health", tags=["health"])
 Ping = Callable[[], Awaitable[object]]
 
 
+@lru_cache
+def _probe_client() -> MongoClient:
+    # A dedicated client with short timeouts. The app's mongoengine client uses
+    # pymongo's 30 s server selection timeout, so pinging through it during an
+    # outage would block a default-executor thread for ~30 s per probe, long
+    # after wait_for gave up. With these timeouts the thread ends in ~2 s.
+    timeout_ms = int(PING_TIMEOUT_SECONDS * 1000)
+    return MongoClient(
+        settings.mongo_uri,
+        serverSelectionTimeoutMS=timeout_ms,
+        connectTimeoutMS=timeout_ms,
+        socketTimeoutMS=timeout_ms,
+        connect=False,
+    )
+
+
 def get_mongo_ping() -> Ping:
     async def ping() -> object:
         # pymongo is sync here; keep it off the event loop.
-        return await asyncio.to_thread(get_db().command, "ping")
+        return await asyncio.to_thread(_probe_client().admin.command, "ping")
 
     return ping
 

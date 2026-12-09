@@ -1,7 +1,9 @@
 import asyncio
+import time
 
 import pytest
 from fastapi.testclient import TestClient
+from pymongo.errors import PyMongoError
 
 from focusdive_api.core import health
 from focusdive_api.core.health import get_mongo_ping
@@ -86,11 +88,32 @@ def test_hanging_dependency_times_out(client, monkeypatch):
     assert response.json()["mongo"] == "error"
 
 
-def test_mongo_ping_without_connection_is_not_ready(client):
-    # Real get_mongo_ping, no mongoengine connection registered in tests.
+@pytest.fixture
+def unreachable_mongo(monkeypatch):
+    monkeypatch.setattr(health, "PING_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(health.settings, "mongo_uri", "mongodb://127.0.0.1:1")
+    health._probe_client.cache_clear()
+    yield
+    health._probe_client.cache_clear()
+
+
+def test_mongo_ping_without_server_is_not_ready(client, unreachable_mongo):
+    # Real get_mongo_ping against a port where nothing listens.
     app.dependency_overrides[get_redis] = lambda: PingRedis()
 
     response = client.get("/health/ready")
 
     assert response.status_code == 503
     assert response.json()["mongo"] == "error"
+
+
+def test_mongo_probe_thread_gives_up_with_the_probe_timeout(unreachable_mongo):
+    # wait_for() cannot stop the worker thread, so the pymongo call itself must
+    # give up quickly instead of holding the thread for the 30 s default.
+    client = health._probe_client()
+    assert client.options.server_selection_timeout == pytest.approx(0.2)
+
+    started = time.monotonic()
+    with pytest.raises(PyMongoError):
+        client.admin.command("ping")
+    assert time.monotonic() - started < 2

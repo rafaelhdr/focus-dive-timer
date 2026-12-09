@@ -15,8 +15,7 @@ from focusdive_api.ws.router import router as ws_router
 if settings.sentry_dsn:
 
     def _traces_sampler(ctx: dict) -> float:
-        name = ctx.get("transaction_context", {}).get("name") or ""
-        if name.startswith("GET /health"):
+        if ctx.get("transaction_context", {}).get("name") == "GET /health":
             return 0
         return 1.0
 
