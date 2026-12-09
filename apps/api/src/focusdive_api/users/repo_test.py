@@ -5,10 +5,18 @@ from types import SimpleNamespace
 
 import pytest
 
+from focusdive_api.timer.schemas import DEFAULT_TIMER
 from focusdive_api.users import repo as repo_module
 from focusdive_api.users.repo import DEFAULT_PREFERENCES, MongoUserRepo, User
 
 MongoUser = repo_module.MongoUser
+
+CAMEL_TIMER = {
+    "isRunning": True,
+    "mode": "break",
+    "endsAt": 1_700_000_000_000,
+    "remainingTime": None,
+}
 
 
 class _StubObjects:
@@ -100,10 +108,34 @@ def test_update_timer_returns_domain_user(stub_objects) -> None:
     user = asyncio.run(repo.get_user("a@focusdive.app"))
     assert user is not None
 
-    updated = asyncio.run(repo.update_timer(user, {"mode": "focus"}))
+    updated = asyncio.run(repo.update_timer(user, CAMEL_TIMER))
 
     assert isinstance(updated, User)
-    assert updated.timer == {"mode": "focus"}
+    assert updated.timer == CAMEL_TIMER
+
+
+def test_get_user_reads_legacy_snake_case_timer_as_camel_case(stub_objects) -> None:
+    stub_objects.docs[0].timer = {
+        "is_running": True,
+        "ends_at": 1_700_000_000_000,
+        "mode": "break",
+        "remaining_time": None,
+    }
+
+    user = asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
+
+    assert user is not None
+    assert user.timer == CAMEL_TIMER
+
+
+@pytest.mark.parametrize("stored", [None, {}, {"mode": "nap"}, {"isRunning": "maybe"}])
+def test_get_user_reads_missing_or_invalid_timer_as_default(stub_objects, stored) -> None:
+    stub_objects.docs[0].timer = stored
+
+    user = asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
+
+    assert user is not None
+    assert user.timer == DEFAULT_TIMER
 
 
 def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:

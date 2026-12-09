@@ -3,8 +3,10 @@ import json
 import logging
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, WebSocketException
+from pydantic import ValidationError
 
 from focusdive_api.core.auth import get_current_subject_ws
+from focusdive_api.timer.models import Timer
 from focusdive_api.timer.schemas import DEFAULT_TIMER, TimerState
 from focusdive_api.users.repo import UserRepo, get_user_repo
 
@@ -44,12 +46,11 @@ async def ws_timer(
 
             if event == "timer_data":
                 logger.info(f"Received timer update from {room}: {data}")
-                timer: TimerState = {
-                    "isRunning": data.get("isRunning"),
-                    "endsAt": data.get("endsAt"),
-                    "mode": data.get("mode"),
-                    "remainingTime": data.get("remainingTime"),
-                }
+                try:
+                    timer = Timer.model_validate(data).to_state()
+                except ValidationError:
+                    await ws.send_json({"event": "error", "data": {"message": "invalid_timer"}})
+                    continue
 
                 await persist_timer(repo, user, timer)
                 await manager.broadcast(room, "timer_updated", timer)

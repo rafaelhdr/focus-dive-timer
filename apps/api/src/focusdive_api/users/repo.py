@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
 
+from focusdive_api.timer.models import normalize_timer
+
 from .mongoengine import User as MongoUser
 from .utils_crypto import encrypt_token
 
@@ -104,7 +106,7 @@ class MongoUserRepo:
             ),
             is_beta_user=bool(getattr(doc, "is_beta_user", False)),
             preferences=getattr(doc, "preferences", {}) or {},
-            timer=getattr(doc, "timer", {}) or {},
+            timer=normalize_timer(getattr(doc, "timer", None)),
         )
 
     async def _reload(self, user: User) -> User:
