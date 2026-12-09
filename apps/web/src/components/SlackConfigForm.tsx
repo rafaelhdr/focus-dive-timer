@@ -268,7 +268,6 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
       <Button
         onClick={handleSave}
         disabled={!isAuthenticated || !isConnected || updateSlackPreferencesMutation.isPending}
-        className="mt-4"
         type="button"
       >
         {updateSlackPreferencesMutation.isPending ? "Saving..." : "Save Slack Preferences"}
