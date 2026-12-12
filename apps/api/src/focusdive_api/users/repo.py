@@ -10,8 +10,6 @@ from .utils_crypto import encrypt_token
 
 logger = logging.getLogger(__name__)
 
-TIMER_WRITE_ATTEMPTS = 3
-
 DEFAULT_PREFERENCES = {
     "focus_beep_enabled": True,
     "focus_beep_volume": 100,
@@ -81,6 +79,8 @@ class UserRepo(Protocol):
 
 
 class MongoUserRepo:
+    TIMER_WRITE_ATTEMPTS = 3  # for writes without base_version; see update_timer
+
     def _build_slack_integration(self, doc: MongoUser) -> SlackIntegration:
         raw_integrations = getattr(doc, "integrations", {}) or {}
         slack_token = doc.slack_token or ""
@@ -155,7 +155,7 @@ class MongoUserRepo:
         Without it, the write applies on top of whatever is stored (last write wins),
         retrying if another writer slips in between the read and the write.
         """
-        attempts = 1 if base_version is not None else TIMER_WRITE_ATTEMPTS
+        attempts = 1 if base_version is not None else self.TIMER_WRITE_ATTEMPTS
         for _ in range(attempts):
             if base_version is not None:
                 expected = base_version
