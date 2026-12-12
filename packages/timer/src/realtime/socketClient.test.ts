@@ -4,7 +4,7 @@ vi.mock("@focusdive/config", () => ({ apiUrl: "http://api.test" }));
 vi.mock("@focusdive/auth-token", () => ({ getAccessToken: async () => "tok" }));
 vi.mock("@focusdive/auth", () => ({ useAuthStore: {} }));
 
-import { BACKOFF_BASE_MS, HEARTBEAT_MS, TimerConnection } from "./socketClient";
+import { BACKOFF_BASE_MS, HEARTBEAT_MS, PENDING_MAX_AGE_MS, TimerConnection } from "./socketClient";
 import { onServerTimer } from "./channel";
 import { bindConnectionToAuth } from "./useTimerRealtime";
 
@@ -66,7 +66,7 @@ function makeAuth(initial: boolean) {
   };
 }
 
-const TIMER = { mode: "focus", isRunning: true, endsAt: 123, remainingTime: null };
+const TIMER = { mode: "focus", isRunning: true, endsAt: 4_000_000_000_000, remainingTime: null };
 
 describe("TimerConnection", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -148,13 +148,45 @@ describe("TimerConnection", () => {
     conn.stop();
   });
 
-  it("sends a heartbeat while open", async () => {
+  it("heartbeats with ping (not get_timer) and ignores the server's reply", async () => {
     const { conn, sockets } = makeConnection();
+    const received: unknown[] = [];
+    onServerTimer(conn, (d) => received.push(d));
     conn.start();
     await vi.advanceTimersByTimeAsync(0);
     sockets[0].open();
     await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 2);
-    expect(sockets[0].sent.filter((m) => m.event === "get_timer")).toHaveLength(3);
+    expect(sockets[0].sent.map((m) => m.event)).toEqual(["get_timer", "ping", "ping"]);
+    // Today's server answers ping with error/unknown_event: never applied as timer state.
+    sockets[0].receive({ event: "error", data: { message: "unknown_event" } });
+    expect(received).toEqual([]);
+    conn.stop();
+  });
+
+  it("drops a queued push older than the max age on reconnect", async () => {
+    const { conn, sockets } = makeConnection();
+    conn.start();
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0].open();
+    sockets[0].drop();
+    conn.send("timer_data", TIMER); // queued while disconnected
+    await vi.advanceTimersByTimeAsync(PENDING_MAX_AGE_MS + 1);
+    // still offline: every reconnect attempt fails until now
+    for (const s of sockets.slice(1)) s.drop();
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS * 64);
+    const last = sockets.at(-1)!;
+    last.open();
+    expect(last.sent).toEqual([{ event: "get_timer" }]);
+    conn.stop();
+  });
+
+  it("drops a queued push whose session already ended", async () => {
+    const { conn, sockets } = makeConnection();
+    conn.start();
+    conn.send("timer_data", { ...TIMER, endsAt: Date.now() + 1_000 });
+    await vi.advanceTimersByTimeAsync(2_000);
+    sockets[0].open();
+    expect(sockets[0].sent).toEqual([{ event: "get_timer" }]);
     conn.stop();
   });
 
