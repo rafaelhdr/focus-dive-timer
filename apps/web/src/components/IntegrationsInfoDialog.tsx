@@ -1,7 +1,7 @@
 
 import React from "react";
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from "@/components/ui/dialog";
-import { HelpCircle } from "lucide-react";
+import { CircleQuestionMark } from "lucide-react";
 import { Button } from "@focusdive/ui";
 
 const IntegrationsInfoDialog: React.FC = () => {
@@ -16,7 +16,7 @@ const IntegrationsInfoDialog: React.FC = () => {
           className="ml-2 p-2"
           aria-label="About Integrations"
         >
-          <HelpCircle className="w-5 h-5 text-muted-foreground" />
+          <CircleQuestionMark className="w-5 h-5 text-muted-foreground" />
         </Button>
       </DialogTrigger>
       <DialogContent>

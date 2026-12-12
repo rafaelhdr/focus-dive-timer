@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import Navigation from '@/components/Navigation';
 import { usePreferences } from '@focusdive/preferences';
 import PreferencesCards from './components/PreferencesCards';
@@ -17,7 +17,7 @@ const Preferences = () => {
         </header>
 
         {isLoading ? (
-          <Loader2 className="animate-spin" />
+          <LoaderCircle className="animate-spin" />
         ) : (
           <PreferencesCards />
         )}

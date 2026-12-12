@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router';
 import { Button } from "@focusdive/ui";
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
-import { Mail, ArrowRight, Loader2, ArrowLeft } from 'lucide-react';
+import { Mail, ArrowRight, LoaderCircle, ArrowLeft } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { useRequestLoginToken, useVerifyLoginToken } from '@focusdive/auth';
 
@@ -116,7 +116,7 @@ const Login = () => {
                 >
                   {requestLoginToken.isPending ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
                       Sending Code...
                     </>
                   ) : (
@@ -171,7 +171,7 @@ const Login = () => {
                 >
                   {verifyLoginToken.isPending ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
                       Verifying...
                     </>
                   ) : (
