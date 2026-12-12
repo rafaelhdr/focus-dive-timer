@@ -62,6 +62,17 @@ class TestTimerWebSocket:
         # Not the timer loaded at connect time (A16): that would revert the running timer.
         assert state == {"event": "timer_state", "data": CAMEL}
 
+    def test_ping_gets_pong_without_logging(self, ctx, caplog) -> None:
+        caplog.set_level(logging.DEBUG, logger=ws_timer.logger.name)
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            caplog.clear()  # ignore the connect log
+            ws.send_json({"event": "ping"})
+            assert ws.receive_json() == {"event": "pong"}
+            ws.send_json({"event": "get_timer"})  # the socket still works
+            assert ws.receive_json()["event"] == "timer_state"
+
+        assert [r for r in caplog.records if r.name == ws_timer.logger.name] == []
+
 
 class TestMalformedMessagesKeepTheSocketOpen:
     """One bad frame answers with an error and the connection keeps working (A17)."""
