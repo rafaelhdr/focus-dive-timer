@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { ArrowLeft, Clock, Coffee, Brain, ExternalLink } from 'lucide-react';
 import { Button } from "@focusdive/ui";
 import { Card, CardContent } from '@/components/ui/card';
