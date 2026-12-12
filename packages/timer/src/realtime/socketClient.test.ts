@@ -9,7 +9,7 @@ import { onServerTimer } from "./channel";
 import { bindConnectionToAuth } from "./useTimerRealtime";
 
 class FakeSocket {
-  readyState = 0;
+  readyState: 0 | 1 | 2 | 3 = 0;
   sent: Array<{ event: string; data?: unknown }> = [];
   onopen: ((ev: Event) => unknown) | null = null;
   onclose: ((ev: CloseEvent) => unknown) | null = null;
