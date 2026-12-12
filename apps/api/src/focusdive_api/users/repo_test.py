@@ -1,11 +1,14 @@
 """MongoUserRepo contract tests, with the mongoengine ``MongoUser`` replaced by an in-memory stub."""
 
 import asyncio
+import contextvars
+import threading
 import time
 from types import SimpleNamespace
 
 import pytest
 
+from focusdive_api.core import mongo
 from focusdive_api.timer.schemas import DEFAULT_TIMER
 from focusdive_api.users import repo as repo_module
 from focusdive_api.users.repo import DEFAULT_PREFERENCES, MongoUserRepo, User
@@ -195,3 +198,46 @@ def test_repo_calls_do_not_block_the_event_loop(stub_objects, monkeypatch) -> No
     assert user is not None
     # Blocking the loop would leave the ticker at 0; off the loop it ticks ~30 times.
     assert ticks >= 10
+
+
+def test_repo_calls_run_on_the_bounded_mongo_pool_with_context(stub_objects, monkeypatch) -> None:
+    request_id: contextvars.ContextVar[str] = contextvars.ContextVar("request_id")
+    fast_get = stub_objects.get
+    seen: list[tuple[str, str]] = []
+
+    def recording_get(**filters):
+        seen.append((threading.current_thread().name, request_id.get("unset")))
+        return fast_get(**filters)
+
+    monkeypatch.setattr(stub_objects, "get", recording_get)
+    monkeypatch.setattr(mongo.settings, "mongo_max_threads", 2)
+    mongo.shutdown_mongo_executor()
+
+    async def scenario() -> None:
+        request_id.set("req-1")
+        await MongoUserRepo().get_user("a@focusdive.app")
+
+    try:
+        asyncio.run(scenario())
+        assert mongo.get_mongo_executor()._max_workers == 2
+    finally:
+        mongo.shutdown_mongo_executor()
+
+    [(thread_name, seen_request_id)] = seen
+    assert thread_name.startswith("mongo")
+    assert seen_request_id == "req-1"
+
+
+def test_disconnect_waits_for_in_flight_calls_and_resets_the_pool(monkeypatch) -> None:
+    monkeypatch.setattr(mongo, "disconnect", lambda alias: None)
+    finished = threading.Event()
+
+    def slow() -> None:
+        time.sleep(0.1)
+        finished.set()
+
+    mongo.get_mongo_executor().submit(slow)
+    mongo.disconnect_mongo()
+
+    assert finished.is_set()
+    assert mongo._executor is None

@@ -1,4 +1,3 @@
-import asyncio
 import functools
 import logging
 from collections.abc import Callable, Coroutine
@@ -6,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from focusdive_api.core.mongo import run_in_mongo_thread
 from focusdive_api.timer.models import normalize_timer
 
 from .mongoengine import User as MongoUser
@@ -18,13 +18,14 @@ def _off_loop[**P, R](fn: Callable[P, R]) -> Callable[P, Coroutine[Any, Any, R]]
     """Run a blocking mongoengine/PyMongo method in a worker thread (finding A21).
 
     The event loop also serves every WebSocket, so a DB round-trip must not block it.
-    This is safe: PyMongo's ``MongoClient`` (shared through mongoengine's connection
+    Calls go to a dedicated, bounded pool (``settings.mongo_max_threads``). This is
+    safe: PyMongo's ``MongoClient`` (shared through mongoengine's connection
     registry) is thread-safe, and each call builds its own documents.
     """
 
     @functools.wraps(fn)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        return await asyncio.to_thread(fn, *args, **kwargs)
+        return await run_in_mongo_thread(fn, *args, **kwargs)
 
     return wrapper
 
