@@ -10,7 +10,7 @@ from focusdive_api.timer.models import now_ms
 from focusdive_api.users.repo import UserRepo, get_user_repo
 
 from .connections import manager
-from .messages import GetTimerMessage, InvalidMessageError, parse_client_message
+from .messages import GetTimerMessage, InvalidMessageError, PingMessage, parse_client_message
 from .timer_service import load_timer, on_trigger
 
 logger = logging.getLogger(__name__)
@@ -68,6 +68,11 @@ async def ws_timer(
                 # Bad input from one client must not drop its connection.
                 logger.info("Rejected WS message: %s", exc.code)
                 await _send(ws, "error", {"message": exc.code})
+                continue
+
+            if isinstance(msg, PingMessage):
+                # Heartbeat: answer without logging (it arrives every few seconds).
+                await ws.send_json({"event": "pong", "serverNow": now_ms()})
                 continue
 
             if isinstance(msg, GetTimerMessage):

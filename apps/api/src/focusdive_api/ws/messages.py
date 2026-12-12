@@ -13,6 +13,14 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from focusdive_api.timer.models import TimerWrite
 
 
+class PingMessage(BaseModel):
+    """Client heartbeat; answered with ``{"event": "pong"}``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    event: Literal["ping"]
+
+
 class GetTimerMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -27,9 +35,10 @@ class TimerDataMessage(BaseModel):
     data: TimerWrite
 
 
-ClientMessage = Annotated[GetTimerMessage | TimerDataMessage, Field(discriminator="event")]
+AnyClientMessage = PingMessage | GetTimerMessage | TimerDataMessage
+ClientMessage = Annotated[AnyClientMessage, Field(discriminator="event")]
 
-_client_message = TypeAdapter[GetTimerMessage | TimerDataMessage](ClientMessage)
+_client_message = TypeAdapter[AnyClientMessage](ClientMessage)
 
 
 class InvalidMessageError(Exception):
@@ -40,7 +49,7 @@ class InvalidMessageError(Exception):
         self.code = code
 
 
-def parse_client_message(raw: str | None) -> GetTimerMessage | TimerDataMessage:
+def parse_client_message(raw: str | None) -> AnyClientMessage:
     if raw is None:  # a binary frame
         raise InvalidMessageError("invalid_message")
     try:
