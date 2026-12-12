@@ -70,6 +70,9 @@ class SlackClient:
                 )
                 return False
 
+            if not _all_ok(user_reference, "start", response_profile_set, response_dnd_start):
+                return False
+
         return True
 
     async def dnd_end(self, *, user_reference: str, user_token: str) -> bool:
@@ -109,8 +112,33 @@ class SlackClient:
                     f"Failed to end DND for user {user_reference}. Response profile set: {response_profile_set.text}, Response DND end: {response_dnd_end.text}"
                 )
                 return False
+            if not _all_ok(user_reference, "end", response_profile_set, response_dnd_end):
+                return False
         return True
 
 
 def get_slack_client() -> SlackClientProtocol:
     return SlackClient()
+
+
+def _all_ok(user_reference: str, action: str, *responses: httpx.Response) -> bool:
+    """Slack reports most failures (bad emoji, text too long, revoked token) as HTTP 200
+    with ``{"ok": false, "error": "..."}``, so the HTTP status alone is not enough.
+
+    Logs the Slack method and error code only, never the response body.
+    """
+    failures = []
+    for response in responses:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if not isinstance(body, dict) or body.get("ok") is not True:
+            error = body.get("error") if isinstance(body, dict) else "invalid_json"
+            failures.append(f"{response.request.url.path.rsplit('/', 1)[-1]}={error}")
+    if failures:
+        logger.warning(
+            "Slack rejected DND %s for user %s: %s", action, user_reference, ", ".join(failures)
+        )
+        return False
+    return True

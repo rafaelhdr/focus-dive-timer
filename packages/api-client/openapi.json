@@ -320,7 +320,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlackPreferencesInOut"
+                  "$ref": "#/components/schemas/SlackPreferencesOut"
                 }
               }
             }
@@ -342,7 +342,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SlackPreferencesInOut"
+                "$ref": "#/components/schemas/SlackPreferencesIn"
               }
             }
           },
@@ -354,7 +354,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlackPreferencesInOut"
+                  "$ref": "#/components/schemas/SlackPreferencesOut"
                 }
               }
             }
@@ -613,7 +613,33 @@
         ],
         "title": "SlackDisconnectOut"
       },
-      "SlackPreferencesInOut": {
+      "SlackPreferencesIn": {
+        "properties": {
+          "slack_enabled": {
+            "type": "boolean",
+            "title": "Slack Enabled"
+          },
+          "slack_dnd_emoji": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^(:[a-z0-9_+'-]+:)?$",
+            "title": "Slack Dnd Emoji"
+          },
+          "slack_dnd_text": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Slack Dnd Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slack_enabled",
+          "slack_dnd_emoji",
+          "slack_dnd_text"
+        ],
+        "title": "SlackPreferencesIn"
+      },
+      "SlackPreferencesOut": {
         "properties": {
           "slack_enabled": {
             "type": "boolean",
@@ -634,7 +660,7 @@
           "slack_dnd_emoji",
           "slack_dnd_text"
         ],
-        "title": "SlackPreferencesInOut"
+        "title": "SlackPreferencesOut"
       },
       "SlackStatusOut": {
         "properties": {

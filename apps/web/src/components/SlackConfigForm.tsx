@@ -187,6 +187,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
         </p>
         <Input
           placeholder="Status text"
+          maxLength={100}
           value={statusText}
           onChange={(e) => setStatusText(e.target.value)}
           className="max-w-md"
