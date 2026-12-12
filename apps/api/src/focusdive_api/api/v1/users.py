@@ -97,7 +97,12 @@ async def verify(
 async def refresh_token(
     subject: str = Depends(get_current_subject),
     tokens: TokenService = Depends(get_token_service),
+    repo: UserRepo = Depends(get_user_repo),
 ) -> RefreshOut:
+    # A valid token is not enough: a deleted user must not keep minting new tokens.
+    if await repo.get_user(subject) is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+
     return RefreshOut(
         access_token=tokens.create_access_token(
             user_id=subject,

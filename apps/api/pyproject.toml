@@ -18,6 +18,7 @@ dependencies = [
 dev = [
     "httpx>=0.29.0",
     "ipython>=9.19.1",
+    "mongomock>=4.3.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
