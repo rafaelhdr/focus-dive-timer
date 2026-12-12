@@ -17,6 +17,9 @@ export type TimerConnectionDeps = {
 };
 
 export const HEARTBEAT_MS = 25_000;
+// A push queued while disconnected is dropped on reconnect if older than this,
+// or if the session it describes has already ended: newer server state wins.
+export const PENDING_MAX_AGE_MS = 45_000;
 export const BACKOFF_BASE_MS = 1_000;
 export const BACKOFF_MAX_MS = 30_000;
 const OPEN = 1;
@@ -27,9 +30,15 @@ const OPEN = 1;
  * - `start()` while authenticated, `stop()` on logout: no socket for anonymous users.
  * - Reconnects with exponential backoff + jitter after any close.
  * - Listeners live on the connection, not the socket, so they survive reconnects.
- * - On every open: flushes the latest unsent `timer_data`, then asks for `get_timer`.
- * - Sends `get_timer` every 25 s as a heartbeat (keeps proxies from idling the
- *   socket out and resyncs state), and when the page becomes visible again.
+ * - On every open: flushes the latest unsent `timer_data` (if still fresh), then
+ *   asks for `get_timer`.
+ * - Sends a `ping` every 25 s so proxies don't idle the socket out. The server has
+ *   no ping handler yet and answers `error/unknown_event`, which is ignored.
+ *
+ * TODO(#35 / plan PR 16): once the server reads the user fresh for `get_timer`,
+ * use `get_timer` as the heartbeat and resync on `visibilitychange`. Until then
+ * the server answers with the timer loaded at connect time, which would revert
+ * newer state, so `get_timer` is only sent right after (re)connecting.
  */
 export class TimerConnection {
   private socket: SocketLike | null = null;
@@ -38,7 +47,7 @@ export class TimerConnection {
   private attempt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private pending: SocketMessage | null = null;
+  private pending: { msg: SocketMessage; queuedAt: number } | null = null;
   private listeners = new Set<(msg: SocketMessage) => void>();
   private removeWindowListeners: (() => void) | null = null;
 
@@ -73,7 +82,7 @@ export class TimerConnection {
     if (!this.wanted) return;
     const msg = { event, data };
     if (this.socket?.readyState === OPEN) this.socket.send(JSON.stringify(msg));
-    else if (event === "timer_data") this.pending = msg;
+    else if (event === "timer_data") this.pending = { msg, queuedAt: Date.now() };
   }
 
   onMessage(cb: (msg: SocketMessage) => void): () => void {
@@ -102,10 +111,12 @@ export class TimerConnection {
     s.onopen = () => {
       if (this.socket !== s) return;
       this.attempt = 0;
-      if (this.pending) s.send(JSON.stringify(this.pending));
+      if (this.pending && isFresh(this.pending.msg, this.pending.queuedAt)) {
+        s.send(JSON.stringify(this.pending.msg));
+      }
       this.pending = null;
       s.send(JSON.stringify({ event: "get_timer" }));
-      this.heartbeatTimer = setInterval(() => this.send("get_timer"), HEARTBEAT_MS);
+      this.heartbeatTimer = setInterval(() => this.send("ping"), HEARTBEAT_MS);
     };
     s.onmessage = (ev) => {
       let msg: SocketMessage;
@@ -152,9 +163,7 @@ export class TimerConnection {
   private addWindowListeners(): void {
     if (typeof window === "undefined" || typeof document === "undefined") return;
     const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      if (this.socket?.readyState === OPEN) this.send("get_timer");
-      else this.reconnectNow();
+      if (document.visibilityState === "visible") this.reconnectNow();
     };
     const onOnline = () => this.reconnectNow();
     document.addEventListener("visibilitychange", onVisible);
@@ -164,6 +173,13 @@ export class TimerConnection {
       window.removeEventListener("online", onOnline);
     };
   }
+}
+
+function isFresh(msg: SocketMessage, queuedAt: number): boolean {
+  const now = Date.now();
+  if (now - queuedAt > PENDING_MAX_AGE_MS) return false;
+  const endsAt = (msg.data as { endsAt?: unknown } | undefined)?.endsAt;
+  return !(typeof endsAt === "number" && endsAt <= now);
 }
 
 export const timerConnection = new TimerConnection({
