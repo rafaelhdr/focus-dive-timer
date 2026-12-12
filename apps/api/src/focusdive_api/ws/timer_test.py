@@ -52,6 +52,16 @@ class TestTimerWebSocket:
 
         assert ctx.user_repo.timer == CAMEL
 
+    def test_get_timer_returns_the_latest_stored_timer(self, ctx, triggers) -> None:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ws.send_json({"event": "timer_data", "data": CAMEL})
+            assert ws.receive_json()["event"] == "timer_updated"
+            ws.send_json({"event": "get_timer"})
+            state = ws.receive_json()
+
+        # Not the timer loaded at connect time (A16): that would revert the running timer.
+        assert state == {"event": "timer_state", "data": CAMEL}
+
 
 class TestMalformedMessagesKeepTheSocketOpen:
     """One bad frame answers with an error and the connection keeps working (A17)."""

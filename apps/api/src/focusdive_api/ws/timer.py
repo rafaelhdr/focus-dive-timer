@@ -65,7 +65,8 @@ async def ws_timer(
                 continue
 
             if isinstance(msg, GetTimerMessage):
-                timer_state = await load_timer(user)
+                # Re-read: the user loaded at connect time has a stale timer (A16).
+                timer_state = await load_timer(await repo.get_user(subject) or user)
                 await ws.send_json({"event": "timer_state", "data": timer_state})
                 continue
 
