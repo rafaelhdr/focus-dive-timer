@@ -95,4 +95,11 @@ describe("background state persistence", () => {
     expect(await after.claimFinish(500)).toBe(false);
     expect(await after.claimFinish(600)).toBe(true);
   });
+
+  it("claims a finish once even while storage reads keep failing", async () => {
+    failReads = true;
+    const w = await freshWorker();
+    const results = await Promise.all([w.claimFinish(700), w.claimFinish(700), w.claimFinish(700)]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
 });
