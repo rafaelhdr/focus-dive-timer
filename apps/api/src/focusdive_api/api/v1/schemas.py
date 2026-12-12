@@ -2,6 +2,9 @@ from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
+from focusdive_api.timer.models import now_ms
+from focusdive_api.timer.schemas import TimerState
+
 
 class MeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -53,3 +56,29 @@ class TimerInOut(BaseModel):
     remaining_time: int | None = Field(
         validation_alias=AliasChoices("remaining_time", "remainingTime")
     )
+    # Optional during the transition (A15): without it the write is last-write-wins.
+    base_version: int | None = Field(
+        None, validation_alias=AliasChoices("base_version", "baseVersion")
+    )
+
+
+class TimerOut(BaseModel):
+    is_running: bool
+    ends_at: int | None
+    mode: Literal["focus", "break"]
+    remaining_time: int | None
+    version: int
+    updated_at: int | None
+    server_now: int
+
+    @classmethod
+    def from_state(cls, timer: TimerState) -> TimerOut:
+        return cls(
+            is_running=timer["isRunning"],
+            ends_at=timer["endsAt"],
+            mode=timer["mode"],
+            remaining_time=timer["remainingTime"],
+            version=timer["version"],
+            updated_at=timer["updatedAt"],
+            server_now=now_ms(),
+        )

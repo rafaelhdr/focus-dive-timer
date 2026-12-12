@@ -3,9 +3,11 @@ import time
 
 import pytest
 
+from focusdive_api.testing.fakes import without_clock
 from focusdive_api.ws import timer as ws_timer
 
 CAMEL = {"isRunning": True, "endsAt": 1_700_000_000_000, "mode": "focus", "remainingTime": None}
+STORED = {**CAMEL, "version": 3, "updatedAt": 1_700_000_000_000}
 
 
 def _url(ctx) -> str:
@@ -38,7 +40,7 @@ class TestTimerWebSocket:
             ws.send_json({"event": "get_timer"})
             msg = ws.receive_json()
 
-        assert msg == {"event": "timer_state", "data": sentinel}
+        assert without_clock(msg) == {"event": "timer_state", "data": sentinel}
 
     def test_valid_update_is_broadcast_to_a_second_client(self, ctx, triggers) -> None:
         with (
@@ -47,10 +49,11 @@ class TestTimerWebSocket:
         ):
             sender.send_json({"event": "timer_data", "data": CAMEL})
 
-            assert other.receive_json() == {"event": "timer_updated", "data": CAMEL}
-            assert sender.receive_json() == {"event": "timer_updated", "data": CAMEL}
+            expected = {"event": "timer_updated", "data": {**STORED, "version": 1}}
+            assert without_clock(other.receive_json()) == expected
+            assert without_clock(sender.receive_json()) == expected
 
-        assert ctx.user_repo.timer == CAMEL
+        assert ctx.user_repo.timer == {**STORED, "version": 1}
 
     def test_get_timer_returns_the_latest_stored_timer(self, ctx, triggers) -> None:
         with ctx.client.websocket_connect(_url(ctx)) as ws:
@@ -60,7 +63,7 @@ class TestTimerWebSocket:
             state = ws.receive_json()
 
         # Not the timer loaded at connect time (A16): that would revert the running timer.
-        assert state == {"event": "timer_state", "data": CAMEL}
+        assert without_clock(state) == {"event": "timer_state", "data": {**STORED, "version": 1}}
 
 
 class TestMalformedMessagesKeepTheSocketOpen:
@@ -86,7 +89,7 @@ class TestMalformedMessagesKeepTheSocketOpen:
         ],
     )
     def test_bad_frame_gets_error_and_nothing_changes(self, ctx, triggers, send, code) -> None:
-        ctx.user_repo.timer = CAMEL
+        ctx.user_repo.timer = STORED
 
         with ctx.client.websocket_connect(_url(ctx)) as ws:
             send(ws)
@@ -94,10 +97,10 @@ class TestMalformedMessagesKeepTheSocketOpen:
             ws.send_json({"event": "get_timer"})
             state = ws.receive_json()
 
-        assert error == {"event": "error", "data": {"message": code}}
-        assert state == {"event": "timer_state", "data": CAMEL}
+        assert without_clock(error) == {"event": "error", "data": {"message": code}}
+        assert without_clock(state) == {"event": "timer_state", "data": STORED}
         # Missing or empty data no longer resets the stored timer to the default.
-        assert ctx.user_repo.timer == CAMEL
+        assert ctx.user_repo.timer == STORED
         assert triggers == []
 
 
@@ -126,3 +129,37 @@ class TestBackgroundTasks:
         assert record.exc_info is not None
         assert "slack is down" in str(record.exc_info[1])
         assert ws_timer._background_tasks == set()
+
+
+class TestTimerVersions:
+    """A15: baseVersion is optional; a stale one gets timer_conflict with the current state."""
+
+    def test_second_writer_with_same_base_version_gets_conflict(self, ctx, triggers) -> None:
+        ctx.user_repo.timer = STORED  # version 3
+        with (
+            ctx.client.websocket_connect(_url(ctx)) as first,
+            ctx.client.websocket_connect(_url(ctx)) as second,
+        ):
+            first.send_json({"event": "timer_data", "data": {**CAMEL, "baseVersion": 3}})
+            applied = without_clock(first.receive_json())
+            assert without_clock(second.receive_json()) == applied  # the broadcast
+
+            stale = {**CAMEL, "mode": "break", "baseVersion": 3}
+            second.send_json({"event": "timer_data", "data": stale})
+            conflict = without_clock(second.receive_json())
+
+        assert applied["event"] == "timer_updated"
+        assert applied["data"]["version"] == 4
+        assert conflict == {"event": "timer_conflict", "data": applied["data"]}
+        assert ctx.user_repo.timer == applied["data"]
+        assert len(triggers) == 1  # no Slack trigger for the rejected write
+
+    def test_client_without_base_version_still_writes(self, ctx, triggers) -> None:
+        ctx.user_repo.timer = STORED
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            # Old clients echo the server's version back inside data: it is ignored.
+            ws.send_json({"event": "timer_data", "data": {**CAMEL, "version": 99}})
+            msg = without_clock(ws.receive_json())
+
+        assert msg["event"] == "timer_updated"
+        assert msg["data"]["version"] == 4

@@ -26,8 +26,22 @@ class _StubObjects:
         self.docs = list(docs)
         self._filter: dict = {}
 
+    @staticmethod
+    def _value(doc: SimpleNamespace, path: str):
+        """``timer__version`` -> doc.timer["version"]; a missing key reads as None (like Mongo)."""
+        attr, *keys = path.split("__")
+        value = getattr(doc, attr)
+        for key in keys:
+            value = (value or {}).get(key)
+        return value
+
     def _matches(self, filters: dict) -> list[SimpleNamespace]:
-        return [d for d in self.docs if all(getattr(d, k) == v for k, v in filters.items())]
+        def ok(doc: SimpleNamespace, key: str, want) -> bool:
+            if key.endswith("__in"):
+                return self._value(doc, key.removesuffix("__in")) in want
+            return self._value(doc, key) == want
+
+        return [d for d in self.docs if all(ok(d, k, v) for k, v in filters.items())]
 
     def get(self, **filters) -> SimpleNamespace:
         found = self._matches(filters)
@@ -53,10 +67,12 @@ class _StubObjects:
             self.docs.append(doc)
         return doc
 
-    def update(self, **changes) -> None:
-        for doc in self._matches(self._filter):
+    def update(self, **changes) -> int:
+        matched = self._matches(self._filter)
+        for doc in matched:
             for key, value in changes.items():
                 setattr(doc, key.removeprefix("set__"), value)
+        return len(matched)
 
 
 def _doc(email: str = "a@focusdive.app") -> SimpleNamespace:
@@ -111,7 +127,8 @@ def test_update_timer_returns_domain_user(stub_objects) -> None:
     updated = asyncio.run(repo.update_timer(user, CAMEL_TIMER))
 
     assert isinstance(updated, User)
-    assert updated.timer == CAMEL_TIMER
+    assert updated.timer == {**CAMEL_TIMER, "version": 1, "updatedAt": updated.timer["updatedAt"]}
+    assert isinstance(updated.timer["updatedAt"], int)
 
 
 def test_get_user_reads_legacy_snake_case_timer_as_camel_case(stub_objects) -> None:
@@ -125,7 +142,7 @@ def test_get_user_reads_legacy_snake_case_timer_as_camel_case(stub_objects) -> N
     user = asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
 
     assert user is not None
-    assert user.timer == CAMEL_TIMER
+    assert user.timer == {**CAMEL_TIMER, "version": 0, "updatedAt": None}
 
 
 @pytest.mark.parametrize("stored", [None, {}, {"mode": "nap"}, {"isRunning": "maybe"}])
@@ -163,3 +180,65 @@ def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:
     assert created.preferences == DEFAULT_PREFERENCES
     assert again.id == created.id
     assert len(stub_objects.docs) == 2
+
+
+def _write(repo: MongoUserRepo, base_version: int | None) -> User | None:
+    user = asyncio.run(repo.get_user("a@focusdive.app"))
+    assert user is not None
+    return asyncio.run(repo.update_timer(user, CAMEL_TIMER, base_version=base_version))
+
+
+class TestTimerVersioning:
+    """A15: the server assigns versions; a stale baseVersion is rejected atomically."""
+
+    def test_legacy_timer_without_version_accepts_base_version_0(self, stub_objects) -> None:
+        stub_objects.docs[0].timer = {"isRunning": False, "mode": "focus"}
+
+        updated = _write(MongoUserRepo(), base_version=0)
+
+        assert updated is not None
+        assert updated.timer["version"] == 1
+
+    def test_matching_base_version_applies_and_increments(self, stub_objects) -> None:
+        repo = MongoUserRepo()
+        _write(repo, base_version=None)
+
+        updated = _write(repo, base_version=1)
+
+        assert updated is not None
+        assert updated.timer["version"] == 2
+
+    def test_concurrent_writers_with_the_same_base_version(self, stub_objects) -> None:
+        repo = MongoUserRepo()
+
+        first = _write(repo, base_version=0)
+        second = _write(repo, base_version=0)  # wrote from the same state as `first`
+
+        assert first is not None
+        assert second is None  # conflict: nothing written
+        assert stub_objects.docs[0].timer["version"] == 1
+
+    def test_stale_base_version_changes_nothing(self, stub_objects) -> None:
+        stub_objects.docs[0].timer = {**CAMEL_TIMER, "mode": "focus", "version": 5}
+
+        assert _write(MongoUserRepo(), base_version=4) is None
+        assert stub_objects.docs[0].timer == {**CAMEL_TIMER, "mode": "focus", "version": 5}
+
+    def test_write_without_base_version_retries_when_another_writer_slips_in(
+        self, stub_objects, monkeypatch
+    ) -> None:
+        real_update = stub_objects.update
+        raced = []
+
+        def racing_update(**changes) -> int:
+            if not raced:  # another device writes between our read and our write
+                raced.append(True)
+                stub_objects.docs[0].timer = {**CAMEL_TIMER, "version": 7}
+            return real_update(**changes)
+
+        monkeypatch.setattr(stub_objects, "update", racing_update)
+
+        updated = _write(MongoUserRepo(), base_version=None)
+
+        assert updated is not None
+        assert updated.timer["version"] == 8  # applied on top of the other write

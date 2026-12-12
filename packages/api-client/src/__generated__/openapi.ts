@@ -312,6 +312,28 @@ export interface components {
             mode: "focus" | "break";
             /** Remaining Time */
             remaining_time: number | null;
+            /** Base Version */
+            base_version?: number | null;
+        };
+        /** TimerOut */
+        TimerOut: {
+            /** Is Running */
+            is_running: boolean;
+            /** Ends At */
+            ends_at: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "focus" | "break";
+            /** Remaining Time */
+            remaining_time: number | null;
+            /** Version */
+            version: number;
+            /** Updated At */
+            updated_at: number | null;
+            /** Server Now */
+            server_now: number;
         };
         /** UserPreferencesInOut */
         UserPreferencesInOut: {
@@ -328,7 +350,7 @@ export interface components {
             focus_beep_enabled: boolean;
             /**
              * Focus Beep Volume
-             * @default 1
+             * @default 100
              */
             focus_beep_volume: number;
             /**
@@ -728,7 +750,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TimerInOut"];
+                    "application/json": components["schemas"]["TimerOut"];
                 };
             };
             /** @description Validation Error */

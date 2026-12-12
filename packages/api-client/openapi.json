@@ -446,7 +446,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimerInOut"
+                  "$ref": "#/components/schemas/TimerOut"
                 }
               }
             }
@@ -747,6 +747,17 @@
               }
             ],
             "title": "Remaining Time"
+          },
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
           }
         },
         "type": "object",
@@ -757,6 +768,74 @@
           "remaining_time"
         ],
         "title": "TimerInOut"
+      },
+      "TimerOut": {
+        "properties": {
+          "is_running": {
+            "type": "boolean",
+            "title": "Is Running"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "focus",
+              "break"
+            ],
+            "title": "Mode"
+          },
+          "remaining_time": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Time"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "server_now": {
+            "type": "integer",
+            "title": "Server Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_running",
+          "ends_at",
+          "mode",
+          "remaining_time",
+          "version",
+          "updated_at",
+          "server_now"
+        ],
+        "title": "TimerOut"
       },
       "UserPreferencesInOut": {
         "properties": {

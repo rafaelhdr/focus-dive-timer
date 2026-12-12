@@ -6,6 +6,7 @@ documents and the REST ``PUT /v1/timer`` body use snake_case.
 """
 
 import logging
+import time
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -16,7 +17,12 @@ from .schemas import DEFAULT_TIMER, TimerMode, TimerState
 logger = logging.getLogger(__name__)
 
 
-class Timer(BaseModel):
+def now_ms() -> int:
+    """The server clock, in ms since the epoch (the unit of ``endsAt``)."""
+    return int(time.time() * 1000)
+
+
+class _TimerFields(BaseModel):
     model_config = ConfigDict(
         alias_generator=to_camel,
         validate_by_alias=True,
@@ -29,9 +35,32 @@ class Timer(BaseModel):
     ends_at: int | None = None
     remaining_time: int | None = None
 
+
+class Timer(_TimerFields):
+    """A stored timer. ``version`` and ``updated_at`` are only ever set by the server."""
+
+    version: int = 0
+    updated_at: int | None = None
+
     def to_state(self) -> TimerState:
         """The canonical camelCase dict that is stored and broadcast."""
         return cast(TimerState, self.model_dump(by_alias=True))
+
+
+class TimerWrite(_TimerFields):
+    """A client write. ``base_version`` is the version the client last saw.
+
+    With it, the write only applies if nobody else wrote since (else ``timer_conflict``).
+    Without it (clients from before A15), the write applies unconditionally, last write
+    wins as before. Any ``version``/``updatedAt`` a client echoes back is ignored.
+    """
+
+    base_version: int | None = None
+
+    def to_state(self) -> TimerState:
+        """The canonical form without a version yet; the repo assigns it atomically."""
+        fields = self.model_dump(by_alias=True, exclude={"base_version"})
+        return cast(TimerState, {**fields, "version": 0, "updatedAt": None})
 
 
 def default_timer() -> TimerState:

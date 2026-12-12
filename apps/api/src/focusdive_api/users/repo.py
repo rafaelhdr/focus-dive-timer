@@ -3,12 +3,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
 
-from focusdive_api.timer.models import normalize_timer
+from focusdive_api.timer.models import normalize_timer, now_ms
 
 from .mongoengine import User as MongoUser
 from .utils_crypto import encrypt_token
 
 logger = logging.getLogger(__name__)
+
+TIMER_WRITE_ATTEMPTS = 3
 
 DEFAULT_PREFERENCES = {
     "focus_beep_enabled": True,
@@ -58,7 +60,9 @@ class UserRepo(Protocol):
 
     async def update_preferences(self, user: User, new_prefs: dict) -> User: ...
 
-    async def update_timer(self, user: User, new_timer: dict) -> User: ...
+    async def update_timer(
+        self, user: User, new_timer: dict, *, base_version: int | None = None
+    ) -> User | None: ...
 
     async def update_slack_connection(
         self,
@@ -141,9 +145,28 @@ class MongoUserRepo:
         MongoUser.objects(id=user.id).update(set__preferences=new_prefs)
         return await self._reload(user)
 
-    async def update_timer(self, user: User, new_timer: dict) -> User:
-        MongoUser.objects(id=user.id).update(set__timer=new_timer)
-        return await self._reload(user)
+    async def update_timer(
+        self, user: User, new_timer: dict, *, base_version: int | None = None
+    ) -> User | None:
+        """Store ``new_timer`` as the next version, atomically (A15).
+
+        With ``base_version``, the write only applies while the stored version still
+        equals it; otherwise nothing changes and ``None`` is returned (a conflict).
+        Without it, the write applies on top of whatever is stored (last write wins),
+        retrying if another writer slips in between the read and the write.
+        """
+        attempts = 1 if base_version is not None else TIMER_WRITE_ATTEMPTS
+        for _ in range(attempts):
+            if base_version is not None:
+                expected = base_version
+            else:
+                expected = (await self._reload(user)).timer["version"]
+            stored = {**new_timer, "version": expected + 1, "updatedAt": now_ms()}
+            # Timers stored before versioning have no "version": match them as 0.
+            allowed = [expected, None] if expected == 0 else [expected]
+            if MongoUser.objects(id=user.id, timer__version__in=allowed).update(set__timer=stored):
+                return await self._reload(user)
+        return None
 
     async def update_slack_connection(
         self,

@@ -3,18 +3,18 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 
 from focusdive_api.core.auth import get_current_subject
-from focusdive_api.timer.models import Timer
+from focusdive_api.timer.models import TimerWrite
 from focusdive_api.users.repo import UserRepo, get_user_repo
 from focusdive_api.ws.connections import manager
 
-from .schemas import TimerInOut
+from .schemas import TimerInOut, TimerOut
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["timer"])
 
 
-@router.put("", response_model=TimerInOut)
+@router.put("", response_model=TimerOut)
 async def update_timer(
     timer_data: TimerInOut,
     subject: str = Depends(get_current_subject),
@@ -27,8 +27,18 @@ async def update_timer(
         raise HTTPException(status_code=404, detail="User not found")
 
     # Store and broadcast the canonical camelCase form that WS clients read (A11).
-    timer = Timer.model_validate(timer_data.model_dump()).to_state()
-    user = await repo.update_timer(user, timer)
-    await manager.broadcast(user.email, "timer_updated", timer)
+    write = TimerWrite.model_validate(timer_data.model_dump())
+    updated = await repo.update_timer(user, write.to_state(), base_version=write.base_version)
+    if updated is None:
+        # Stale base_version (A15): nothing was written; return the current state.
+        current = await repo.get_user(subject) or user
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": "timer_conflict",
+                "timer": TimerOut.from_state(current.timer).model_dump(),
+            },
+        )
 
-    return TimerInOut.model_validate(timer)
+    await manager.broadcast(updated.email, "timer_updated", updated.timer)
+    return TimerOut.from_state(updated.timer)

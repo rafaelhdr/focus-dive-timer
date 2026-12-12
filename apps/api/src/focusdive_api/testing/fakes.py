@@ -87,6 +87,7 @@ class FakeUserRepo(UserRepo):
         self.exists = exists
         self.preferences: dict = dict(DEFAULT_PREFERENCES)
         self.timer: dict = {}
+        self.now_ms = 1_700_000_000_000  # updatedAt stamp
         self.slack_token = slack_token
         self.slack_enabled = slack_enabled
         self.slack_dnd_emoji = slack_dnd_emoji
@@ -128,8 +129,13 @@ class FakeUserRepo(UserRepo):
         self.preferences = new_prefs
         return self._user(user.id)
 
-    async def update_timer(self, user: User, new_timer: dict) -> User:
-        self.timer = new_timer
+    async def update_timer(
+        self, user: User, new_timer: dict, *, base_version: int | None = None
+    ) -> User | None:
+        current = self.timer.get("version", 0)
+        if base_version is not None and base_version != current:
+            return None
+        self.timer = {**new_timer, "version": current + 1, "updatedAt": self.now_ms}
         return self._user(user.id)
 
     async def update_slack_connection(
@@ -152,6 +158,13 @@ class FakeUserRepo(UserRepo):
         self.slack_dnd_emoji = slack_dnd_emoji
         self.slack_dnd_text = slack_dnd_text
         return self._user(user.id)
+
+
+def without_clock(msg: dict, key: str = "serverNow") -> dict:
+    """Check ``msg`` carries an int server clock under ``key``; return it without."""
+    msg = dict(msg)
+    assert isinstance(msg.pop(key), int)
+    return msg
 
 
 class FakeTokenService:
