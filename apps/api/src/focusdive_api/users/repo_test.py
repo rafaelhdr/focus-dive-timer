@@ -136,6 +136,20 @@ def test_get_user_reads_missing_or_invalid_timer_as_default(stub_objects, stored
 
     assert user is not None
     assert user.timer == DEFAULT_TIMER
+    assert user.timer is not DEFAULT_TIMER  # a copy, never the shared module global
+
+
+def test_invalid_stored_timer_warning_names_user_and_fields(stub_objects, caplog) -> None:
+    stub_objects.docs[0].timer = {"isRunning": True, "mode": "nap", "secret": "x"}
+
+    asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
+
+    message = caplog.records[-1].getMessage()
+    assert "64b000000000000000000001" in message
+    assert "['isRunning', 'mode', 'secret']" in message
+    assert "mode: literal_error" in message
+    assert "a@focusdive.app" not in message
+    assert "nap" not in message
 
 
 def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:

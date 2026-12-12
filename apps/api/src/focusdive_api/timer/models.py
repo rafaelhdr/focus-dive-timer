@@ -34,16 +34,28 @@ class Timer(BaseModel):
         return cast(TimerState, self.model_dump(by_alias=True))
 
 
-def normalize_timer(raw: Any) -> TimerState:
+def default_timer() -> TimerState:
+    """A fresh copy of :data:`DEFAULT_TIMER`, so callers can't mutate the module global."""
+    return cast(TimerState, dict(DEFAULT_TIMER))
+
+
+def normalize_timer(raw: Any, *, owner: str = "") -> TimerState:
     """Read a stored timer of either shape as canonical camelCase.
 
-    An empty or unreadable document yields :data:`DEFAULT_TIMER` instead of failing
+    An empty or unreadable document yields the default timer instead of failing
     the request, so one bad write cannot lock a user out of their timer.
+    ``owner`` (a user id, never an email) only labels the warning.
     """
     if not raw:
-        return DEFAULT_TIMER
+        return default_timer()
     try:
         return Timer.model_validate(raw).to_state()
-    except ValidationError:
-        logger.warning("Stored timer is invalid; using the default timer")
-        return DEFAULT_TIMER
+    except ValidationError as exc:
+        # Log keys and failing fields, not values: they would be user data.
+        logger.warning(
+            "Stored timer for user %s is invalid (keys %s, errors %s); using the default",
+            owner or "?",
+            sorted(raw) if isinstance(raw, dict) else type(raw).__name__,
+            [f"{'.'.join(map(str, e['loc'])) or '<root>'}: {e['type']}" for e in exc.errors()],
+        )
+        return default_timer()

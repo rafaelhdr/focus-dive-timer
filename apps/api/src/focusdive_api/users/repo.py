@@ -106,7 +106,7 @@ class MongoUserRepo:
             ),
             is_beta_user=bool(getattr(doc, "is_beta_user", False)),
             preferences=getattr(doc, "preferences", {}) or {},
-            timer=normalize_timer(getattr(doc, "timer", None)),
+            timer=normalize_timer(getattr(doc, "timer", None), owner=str(doc.id)),
         )
 
     async def _reload(self, user: User) -> User:
