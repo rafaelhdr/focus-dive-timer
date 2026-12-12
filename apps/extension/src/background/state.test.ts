@@ -69,6 +69,23 @@ describe("background state persistence", () => {
     expect(await w.restoreState()).toEqual(w.INITIAL_STATE);
   });
 
+  it("never persists defaults over stored state after a failed read, and retries", async () => {
+    const stored = { endsAt: 999, mode: "break", isRunning: true, autostartBreak: true };
+    store.set(KEY, stored);
+    failReads = true;
+
+    const w = await freshWorker();
+    await w.setState({ focusBeepVolume: 70 });
+    expect(store.get(KEY)).toEqual(stored); // untouched
+
+    failReads = false;
+    const s = await w.restoreState();
+    expect(s).toMatchObject({ endsAt: 999, mode: "break", autostartBreak: true, focusBeepVolume: 70 });
+
+    await w.setState({ lastFinishedEndsAt: 1 });
+    expect(store.get(KEY)).toMatchObject({ endsAt: 999, focusBeepVolume: 70, lastFinishedEndsAt: 1 });
+  });
+
   it("claims each finish exactly once, even concurrently and across restarts", async () => {
     const w = await freshWorker();
     const results = await Promise.all([w.claimFinish(500), w.claimFinish(500)]);

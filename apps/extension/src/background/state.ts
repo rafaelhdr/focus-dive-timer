@@ -61,16 +61,26 @@ export function getState(): TimerState {
   return state;
 }
 
+// Writes made while storage could not be read: kept in memory and re-applied on
+// top of the stored state once a read succeeds, never persisted over it.
+let unsaved: Partial<TimerState> = {};
+
 // Loads the persisted state once per background lifetime. setState waits for it,
-// so a freshly started worker never overwrites storage with INITIAL_STATE.
+// so a freshly started worker never overwrites storage with INITIAL_STATE. A failed
+// read is not cached: the next call retries.
 export function restoreState(): Promise<TimerState> {
-  restoring ??= getJSON<unknown>(STORAGE_KEY)
-    .catch(() => null)
-    .then((stored) => {
-      state = normalizeState(stored);
+  restoring ??= getJSON<unknown>(STORAGE_KEY).then(
+    (stored) => {
+      state = { ...normalizeState(stored), ...unsaved };
+      unsaved = {};
       restored = true;
       return state;
-    });
+    },
+    () => {
+      restoring = null;
+      return state;
+    },
+  );
   return restoring;
 }
 
@@ -78,6 +88,10 @@ export async function setState(next: Partial<TimerState>) {
   if (!restored) await restoreState();
   // Synchronous once restored, so check-then-set callers (claimFinish) are atomic.
   state = { ...state, ...next };
+  if (!restored) {
+    unsaved = { ...unsaved, ...next };
+    return;
+  }
   await setJSON(STORAGE_KEY, state);
 }
 

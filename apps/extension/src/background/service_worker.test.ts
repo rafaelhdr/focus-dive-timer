@@ -19,9 +19,17 @@ vi.mock("@focusdive/timer", () => ({
 
 vi.mock("../libs/badge", () => ({ setBadge: vi.fn(), clearBadge: vi.fn() }));
 
+// Runs once inside the next clearAlarm, before the clear takes effect.
+let beforeClear: (() => Promise<void>) | null = null;
+
 vi.mock("../browser/alarms", () => ({
   createAlarm: async (name: string, info: unknown) => void alarms.set(name, info),
-  clearAlarm: async (name: string) => void alarms.delete(name),
+  clearAlarm: async (name: string) => {
+    const hook = beforeClear;
+    beforeClear = null;
+    await hook?.();
+    alarms.delete(name);
+  },
 }));
 
 const NOW = 1_700_000_000_000;
@@ -53,6 +61,7 @@ describe("background countdown across restarts", () => {
     store.clear();
     alarms.clear();
     emitted.length = 0;
+    beforeClear = null;
   });
 
   afterEach(() => {
@@ -109,5 +118,23 @@ describe("background countdown across restarts", () => {
 
     expect(emitted).toEqual([]);
     expect(store.get(KEY)).toMatchObject({ lastFinishedEndsAt: endsAt });
+  });
+
+  it("does not drop a newer session's alarm when it is armed during a finish", async () => {
+    const endsAt = NOW - 1_000;
+    const next = NOW + 5 * 60_000;
+    store.set(KEY, { endsAt, mode: "focus", isRunning: true });
+
+    const w = await restartWorker();
+    const { setState } = await import("./state");
+    // Popup sync for a new session lands while the old session's alarms are cleared.
+    beforeClear = async () => {
+      await setState({ endsAt: next, mode: "break" });
+      await w.startCountdown();
+    };
+    await w.syncBackgroundFromState();
+
+    expect(alarms.get(w.FINISH_ALARM)).toEqual({ when: next });
+    expect(emitted).toEqual([]);
   });
 });

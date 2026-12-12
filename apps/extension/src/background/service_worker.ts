@@ -45,6 +45,12 @@ export async function tick(): Promise<void> {
   }
 
   await stopCountdown();
+  // A newer session may have armed its alarms while ours were being cleared
+  // (popup sync or auto-restart racing this tick): re-arm from current state.
+  if (getState().endsAt !== s.endsAt) {
+    await startCountdown();
+    return;
+  }
   if (!s.endsAt) return;
 
   if (action === "finish") {
