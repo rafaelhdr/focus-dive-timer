@@ -7,5 +7,7 @@ export function useOnTimerFinished() {
   const autostartBreak = preferences?.autostartBreak ?? false;
   const autostartFocus = preferences?.autostartFocus ?? false;
 
-  useTimerFinished({ autostartBreak, autostartFocus });
+  // The background worker pushes the advance for the extension (single writer);
+  // the popup only mirrors it locally.
+  useTimerFinished({ autostartBreak, autostartFocus, push: false });
 }

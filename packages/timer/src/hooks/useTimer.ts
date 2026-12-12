@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTimerStore } from "../store/timerStore";
 import { timerEvents } from "../events/timerEvents";
+import { advanceAfterFinish } from "../commands";
+import type { TimerMode } from "../types";
 import { useShallow } from 'zustand/react/shallow'
 
 type TimerFinishedOptions = {
   autostartBreak: boolean;
   autostartFocus: boolean;
+  push?: boolean;
 };
 
 export type TimerFormat = "clock" | "badge";
@@ -103,26 +106,28 @@ export function useTimerElapsedDetector() {
   }, [isRunning, endsAt, expectedMode, finish]);
 }
 
+/**
+ * Auto-advances after a session ends and pushes the result to the server.
+ * Pass `push: false` where another component owns the push (the extension popup:
+ * its background worker writes the advance).
+ */
 export function useTimerFinished(opts: TimerFinishedOptions) {
-  const { autostartBreak, autostartFocus } = opts;
-
-  const start = useTimerStore((s) => s.start);
-  const reset = useTimerStore((s) => s.reset);
-  const setMode = useTimerStore((s) => s.setMode);
+  const { autostartBreak, autostartFocus, push = true } = opts;
 
   useEffect(() => {
-    const off = timerEvents.on("timer_finished", ({ mode }) => {
-      const nextMode = mode === "focus" ? "break" : "focus";
-      setMode(nextMode);
+    const onFinished = (e: { mode: TimerMode; endsAt: number }) =>
+      advanceAfterFinish(e, {
+        autostart: e.mode === "focus" ? autostartBreak : autostartFocus,
+        push,
+      });
+    const onExpired = (e: { mode: TimerMode; endsAt: number }) =>
+      advanceAfterFinish(e, { autostart: false, push });
 
-      reset();
-
-      const shouldAutostart =
-        nextMode === "break" ? autostartBreak : autostartFocus;
-
-      if (shouldAutostart) start();
-    });
-
-    return off;
-  }, [autostartBreak, autostartFocus, reset, setMode, start]);
+    timerEvents.on("timer_finished", onFinished);
+    timerEvents.on("timer_expired", onExpired);
+    return () => {
+      timerEvents.off("timer_finished", onFinished);
+      timerEvents.off("timer_expired", onExpired);
+    };
+  }, [autostartBreak, autostartFocus, push]);
 }

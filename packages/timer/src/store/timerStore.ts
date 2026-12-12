@@ -3,6 +3,10 @@ import { isDebug } from "@focusdive/config";
 import { create } from "zustand";
 import { timerEvents } from "../events/timerEvents";
 
+// A finish noticed later than this (page loaded or woke up long after endsAt)
+// is applied silently: no alarm and no auto-started session.
+export const FINISH_GRACE_MS = 5 * 60_000;
+
 const getResetTime = (mode: TimerMode, focusDuration: number, breakDuration: number) => {
   const ms = mode === "focus" ? focusDuration : breakDuration;
   if (isDebug) {
@@ -27,6 +31,7 @@ export interface TimerState {
 
   isRunning: boolean;
   finishedAt: number | null; // avoid race conditions on finish
+  serverTimer: { data: TimerData; at: number } | null; // last timer received from the server
 
   start: () => void;
   pause: () => void;
@@ -75,6 +80,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   remainingTime: FOCUS_MS,
   isRunning: false,
   finishedAt: null,
+  serverTimer: null,
 
   start: () => {
     const { mode, remainingTime, focusDuration, breakDuration } = get();
@@ -154,7 +160,13 @@ export const useTimerStore = create<TimerState>((set, get) => ({
   },
 
   setFromServer: ({ mode, endsAt, remainingTime, isRunning }) =>
-    set({ mode, endsAt, remainingTime, isRunning }),
+    set({
+      mode,
+      endsAt,
+      remainingTime,
+      isRunning,
+      serverTimer: { data: { mode, endsAt, remainingTime, isRunning }, at: Date.now() },
+    }),
 
   finish: ({ expectedMode }) => {
     const s = get();
@@ -164,13 +176,15 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     if (!s.isRunning || !s.endsAt) return;
     if (s.finishedAt && s.finishedAt >= s.endsAt) return;
 
+    const now = Date.now();
     set({
       isRunning: false,
       endsAt: null,
       remainingTime: 0,
-      finishedAt: Date.now(),
+      finishedAt: now,
     });
 
-    timerEvents.emit("timer_finished", { mode: s.mode, endsAt: s.endsAt });
+    const event = now - s.endsAt > FINISH_GRACE_MS ? "timer_expired" : "timer_finished";
+    timerEvents.emit(event, { mode: s.mode, endsAt: s.endsAt });
   },
 }));
