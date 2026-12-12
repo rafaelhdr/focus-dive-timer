@@ -17,6 +17,9 @@ class TimerConnections:
         await ws.accept()
         async with self._lock:
             self._by_room.setdefault(room, set()).add(ws)
+            rooms, connections = self._counts()
+        # Counts only: a room name is the user's email.
+        logger.info("ws connected (rooms=%d, connections=%d)", rooms, connections)
 
     async def disconnect(self, ws: WebSocket, room: str) -> None:
         async with self._lock:
@@ -26,6 +29,8 @@ class TimerConnections:
             conns.discard(ws)
             if not conns:
                 self._by_room.pop(room, None)
+            rooms, connections = self._counts()
+        logger.info("ws disconnected (rooms=%d, connections=%d)", rooms, connections)
 
     async def broadcast(self, room: str, event: str, payload: Any) -> None:
         msg = {"event": event, "data": payload}
@@ -36,13 +41,24 @@ class TimerConnections:
             try:
                 if ws.application_state == WebSocketState.CONNECTED:
                     await ws.send_json(msg)
-            except Exception:
+            except Exception as exc:
+                # The exception type only: its message can echo the payload.
+                logger.warning("ws broadcast failed (%s); dropping connection", type(exc).__name__)
                 dead.append(ws)
         if dead:
             async with self._lock:
                 room_conns = self._by_room.get(room, set())
                 for ws in dead:
                     room_conns.discard(ws)
+
+    def _counts(self) -> tuple[int, int]:
+        """(rooms, connections). Call with ``_lock`` held."""
+        return len(self._by_room), sum(len(c) for c in self._by_room.values())
+
+    async def stats(self) -> dict[str, int]:
+        async with self._lock:
+            rooms, connections = self._counts()
+        return {"rooms": rooms, "connections": connections}
 
 
 manager = TimerConnections()

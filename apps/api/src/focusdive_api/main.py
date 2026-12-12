@@ -1,15 +1,22 @@
-import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from focusdive_api.api.v1.router import router as v1_router
+from focusdive_api.core.logging import (
+    UVICORN_LOGGERS,
+    RequestIdMiddleware,
+    configure_logging,
+    json_logs_enabled,
+)
 from focusdive_api.core.logging_scrub import install_log_scrubber
 from focusdive_api.core.mongo import connect_mongo, disconnect_mongo
 from focusdive_api.core.sentry_setup import init_sentry
 from focusdive_api.core.settings import settings
 from focusdive_api.ws.router import router as ws_router
+
+JSON_LOGS = json_logs_enabled(settings.log_format, debug=settings.debug)
 
 if settings.sentry_dsn:
     init_sentry(
@@ -29,16 +36,14 @@ origins = [
 async def lifespan(app: FastAPI):
     # uvicorn/fastapi-cli set up their handlers after import; cover them too.
     install_log_scrubber()
+    configure_logging(json_logs=JSON_LOGS, extra_loggers=UVICORN_LOGGERS)
     connect_mongo()
     yield
     disconnect_mongo()
 
 
 def create_app() -> FastAPI:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-    )
+    configure_logging(json_logs=JSON_LOGS)
     install_log_scrubber()
     app = FastAPI(
         title="FocusDive API",
@@ -55,6 +60,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Outermost, so the ID is set before anything else logs and is on every response.
+    app.add_middleware(RequestIdMiddleware)
 
     @app.get("/health")
     async def health() -> dict:
