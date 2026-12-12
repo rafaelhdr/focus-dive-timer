@@ -209,6 +209,33 @@
         ]
       }
     },
+    "/v1/integrations/slack/oauth-state": {
+      "post": {
+        "tags": [
+          "integrations:slack"
+        ],
+        "summary": "Slack Oauth State",
+        "description": "A single-use ``state`` for the Slack authorize URL, bound to the caller.",
+        "operationId": "slack_oauth_state_v1_integrations_slack_oauth_state_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackOAuthStateOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/integrations/slack/connect": {
       "post": {
         "tags": [
@@ -579,6 +606,17 @@
           "code": {
             "type": "string",
             "title": "Code"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
           }
         },
         "type": "object",
@@ -612,6 +650,24 @@
           "status"
         ],
         "title": "SlackDisconnectOut"
+      },
+      "SlackOAuthStateOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "expires_in"
+        ],
+        "title": "SlackOAuthStateOut"
       },
       "SlackPreferencesInOut": {
         "properties": {

@@ -23,8 +23,32 @@ class SlackClientProtocol(Protocol):
 
     async def dnd_end(self, *, user_reference: str, user_token: str) -> bool: ...
 
+    async def auth_revoke(self, *, user_token: str) -> bool: ...
+
 
 class SlackClient:
+    async def auth_revoke(self, *, user_token: str) -> bool:
+        """Invalidate the user token at Slack (``auth.revoke``). Never logs the token."""
+        if settings.debug:
+            logger.info("Debug mode: skipping Slack auth.revoke")
+            return True
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                f"{SLACK_API_BASE_URL}/auth.revoke",
+                headers={"Authorization": f"Bearer {user_token}"},
+            )
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        ok = response.is_success and isinstance(body, dict) and body.get("ok") is True
+        if not ok:
+            error = body.get("error") if isinstance(body, dict) else None
+            logger.warning(
+                "Slack auth.revoke failed: status=%s error=%s", response.status_code, error
+            )
+        return ok
+
     async def dnd_start(
         self,
         *,

@@ -18,7 +18,7 @@ class TestSlackConnect:
 
         res = ctx.client.post(
             "/v1/integrations/slack/connect",
-            json={"code": "bad-code"},
+            json={"code": "bad-code", "state": self._state(ctx, token)},
             headers={"Authorization": f"Bearer {token}"},
         )
 
@@ -39,7 +39,7 @@ class TestSlackConnect:
 
         res = ctx.client.post(
             "/v1/integrations/slack/connect",
-            json={"code": "abc123"},
+            json={"code": "abc123", "state": self._state(ctx, token)},
             headers={"Authorization": f"Bearer {token}"},
         )
 
@@ -59,13 +59,22 @@ class TestSlackConnect:
 
         res = ctx.client.post(
             "/v1/integrations/slack/connect",
-            json={"code": "good-code"},
+            json={"code": "good-code", "state": self._state(ctx, token)},
             headers={"Authorization": f"Bearer {token}"},
         )
 
         assert res.status_code == 200
         assert res.json() == {"status": "ok"}
         assert ctx.slack.exchange_calls == ["good-code"]
+
+    @staticmethod
+    def _state(ctx, token: str) -> str:
+        res = ctx.client.post(
+            "/v1/integrations/slack/oauth-state",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        return res.json()["state"]
 
 
 class TestSlackDisconnect:
@@ -109,6 +118,20 @@ class TestSlackDisconnect:
         user = asyncio.run(ctx.user_repo.get_user("user_123"))
         assert user is not None
         assert not user.integrations.slack
+        assert ctx.slack.revoke_calls == ["xoxp-999"]
+
+    def test_slack_disconnect_clears_locally_when_revoke_fails(self, ctx) -> None:
+        token = ctx.tokens.create_access_token(user_id="user_123")
+        ctx.slack.revoke_result = False
+
+        res = ctx.client.post(
+            "/v1/integrations/slack/disconnect",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert res.status_code == 200
+        assert ctx.slack.revoke_calls == ["xoxp-fake-token-for-testing"]
+        assert not asyncio.run(ctx.user_repo.get_user("user_123")).integrations.slack
 
 
 class TestSlackStatus:

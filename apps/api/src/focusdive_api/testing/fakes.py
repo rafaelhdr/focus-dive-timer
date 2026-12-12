@@ -194,6 +194,8 @@ class FakeSlackService:
         self.start_calls = []
         self.stop_calls = []
         self.exchange_calls = []
+        self.revoke_calls: list[str] = []
+        self.revoke_result = True
         self.exchange_response = {
             "ok": True,
             "team": {"id": "T123"},
@@ -217,3 +219,7 @@ class FakeSlackService:
     async def stop_focus(self, **kwargs) -> bool:
         self.stop_calls.append(kwargs)
         return True
+
+    async def revoke_token(self, *, user_token: str) -> bool:
+        self.revoke_calls.append(user_token)
+        return self.revoke_result

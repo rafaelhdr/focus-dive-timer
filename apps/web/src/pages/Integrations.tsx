@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router';
-import { slackAuthUrl } from '@focusdive/config';
+import { buildSlackAuthUrl } from '@focusdive/config';
 import { useAuthStore } from "@focusdive/auth";
 import { Button } from "@focusdive/ui";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,7 +7,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { CircleCheckBig, Info } from 'lucide-react';
 import { FaSlack } from 'react-icons/fa6';
 import { useToast } from '@/hooks/use-toast';
-import { useSlackConnectionStatus } from '@/hooks/useSlack';
+import { useSlackConnectionStatus, useSlackOAuthState } from '@/hooks/useSlack';
+import { rememberSlackOAuthState } from '@/utils/slackOAuthState';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
 import { useMe } from '@focusdive/auth';
@@ -25,6 +26,7 @@ const Integrations = () => {
   const { data: slackData, isPending: isSlackPending } = useSlackConnectionStatus();
   const isSlackConnected = slackData?.is_connected ?? false;
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const slackOAuthState = useSlackOAuthState();
 
   const getActiveTab = () => {
     return 'slack'; // Default to slack for /integrations and /integrations/slack
@@ -38,8 +40,18 @@ const Integrations = () => {
     }
   };
 
-  const handleSlackConnect = () => {
-    window.location.href = slackAuthUrl;
+  const handleSlackConnect = async () => {
+    try {
+      const { state } = await slackOAuthState.mutateAsync({});
+      rememberSlackOAuthState(state);
+      window.location.href = buildSlackAuthUrl(state);
+    } catch {
+      toast({
+        title: 'Error',
+        description: 'Could not start the Slack connection. Please try again.',
+        variant: 'destructive',
+      });
+    }
   };
 
   const handleSlackDisconnected = () => {

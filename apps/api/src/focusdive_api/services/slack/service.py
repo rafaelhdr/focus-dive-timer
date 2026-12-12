@@ -42,6 +42,8 @@ class SlackServiceProtocol(Protocol):
         user_token: str,
     ) -> bool: ...
 
+    async def revoke_token(self, *, user_token: str) -> bool: ...
+
 
 class SlackService:
     def __init__(self, slack_client: SlackClientProtocol, http_client: httpx.AsyncClient) -> None:
@@ -121,6 +123,11 @@ class SlackService:
             user_reference=user_reference,
             user_token=user_token,
         )
+
+    async def revoke_token(self, *, user_token: str) -> bool:
+        if not user_token:
+            return False
+        return await self.slack_client.auth_revoke(user_token=user_token)
 
 
 def build_slack_service(
