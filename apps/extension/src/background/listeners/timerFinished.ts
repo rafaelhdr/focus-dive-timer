@@ -45,7 +45,11 @@ export async function advanceAfterSessionEnd(
   await syncBackgroundFromState();
 
   // REST PUT broadcasts timer_updated to every open client (web, popup).
-  await pushWithRetry(next);
+  // Not awaited: the retries can take ~42 s and must not block the caller
+  // (the service worker's tick on the expire path).
+  void pushWithRetry(next).catch((err) => {
+    console.warn("[background] could not push the next session", err);
+  });
 }
 
 async function pushWithRetry(next: TimerFields): Promise<void> {

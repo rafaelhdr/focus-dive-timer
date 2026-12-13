@@ -20,7 +20,11 @@ vi.mock("./timer", () => ({ syncBackgroundFromState: vi.fn() }));
 
 import { applyTimerSync, nextAfterFinish } from "./commands";
 import { getState, setState } from "./state";
-import { PUSH_RETRY_DELAYS_MS, registerTimerFinishedListener } from "./listeners/timerFinished";
+import {
+  PUSH_RETRY_DELAYS_MS,
+  advanceAfterSessionEnd,
+  registerTimerFinishedListener,
+} from "./listeners/timerFinished";
 
 const RETRY_TOTAL_MS = PUSH_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0);
 
@@ -111,6 +115,20 @@ describe("background finish listener (single owner)", () => {
 
       expect(updateTimer).toHaveBeenCalledTimes(PUSH_RETRY_DELAYS_MS.length + 1);
       expect(getState()).toMatchObject({ mode: "break", isRunning: true });
+      warn.mockRestore();
+    });
+
+    it("does not block the caller while retrying (the expire path runs inside tick)", async () => {
+      await setState(PREFS);
+      updateTimer.mockRejectedValue(new Error("offline"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      await advanceAfterSessionEnd({ mode: "focus", endsAt: NOW - 10 * 60_000 }, { stale: true });
+
+      expect(updateTimer).toHaveBeenCalledTimes(1); // retries are still pending
+      expect(getState()).toMatchObject({ mode: "break", isRunning: false });
+      await vi.advanceTimersByTimeAsync(RETRY_TOTAL_MS);
+      expect(updateTimer).toHaveBeenCalledTimes(PUSH_RETRY_DELAYS_MS.length + 1);
       warn.mockRestore();
     });
 
