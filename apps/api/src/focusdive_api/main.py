@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 from focusdive_api.api.v1.router import router as v1_router
+from focusdive_api.core.http import close_http_client
 from focusdive_api.core.mongo import connect_mongo, disconnect_mongo
 from focusdive_api.core.settings import settings
 from focusdive_api.ws.router import router as ws_router
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI):
     connect_mongo()
     yield
     disconnect_mongo()
+    await close_http_client()
 
 
 def create_app() -> FastAPI:
