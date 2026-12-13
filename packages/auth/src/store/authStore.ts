@@ -1,14 +1,5 @@
 import { create } from "zustand";
-import { get } from "@focusdive/storage";
-
-export async function hasTokens(): Promise<boolean> {
-  const [access, refresh] = await Promise.all([
-    get("focus_dive_access_token"),
-    get("focus_dive_refresh_token"),
-  ]);
-
-  return !!access && !!refresh;
-}
+import { hasTokens, tokenEvents } from "@focusdive/auth-token";
 
 type AuthStore = {
   isAuthenticated: boolean;
@@ -24,3 +15,8 @@ export const useAuthStore = create<AuthStore>((set) => ({
     set({ isAuthenticated: authenticated });
   },
 }));
+
+// A failed refresh clears the tokens; drop the logged-in shell with them.
+tokenEvents.on("session_expired", () => {
+  useAuthStore.getState().setAuthenticated(false);
+});

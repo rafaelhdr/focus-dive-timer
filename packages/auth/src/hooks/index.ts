@@ -1,9 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { fdApi, fdKeys } from "@focusdive/api-client";
-import { setTokens } from "../storage/auth";
+import { clearTokens, setTokens } from "@focusdive/auth-token";
 import { useAuthStore } from "../store/authStore";
 import { authEvents } from "../events/authEvents";
-import { clearTokens } from '../storage/auth';
 
 export function useMe() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
