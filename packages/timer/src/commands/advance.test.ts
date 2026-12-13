@@ -111,3 +111,55 @@ describe("finish()", () => {
     expect(finishWith(NOW - FINISH_GRACE_MS - 1)).toEqual(["expired"]);
   });
 });
+
+describe("an advance from another client before our own timeout fired", () => {
+  const RUNNING_FOCUS = { mode: "focus" as const, isRunning: true, remainingTime: 0 };
+
+  function collect() {
+    const events: Array<[string, unknown]> = [];
+    const onFinished = (e: unknown) => events.push(["finished", e]);
+    const onExpired = (e: unknown) => events.push(["expired", e]);
+    timerEvents.on("timer_finished", onFinished);
+    timerEvents.on("timer_expired", onExpired);
+    const stop = () => {
+      timerEvents.off("timer_finished", onFinished);
+      timerEvents.off("timer_expired", onExpired);
+    };
+    return { events, stop };
+  }
+
+  it("still emits timer_finished (alarm) once, and keeps the server's advance", async () => {
+    const E = NOW + 1_000; // our timeout would fire in 1 s (skewed clock)
+    useTimerStore.getState().setFromServer({ ...RUNNING_FOCUS, endsAt: E });
+    const advance = { mode: "break" as const, isRunning: true, endsAt: E + 300_000, remainingTime: 0 };
+    const { events, stop } = collect();
+    const advanceOnFinish = (e: { mode: "focus" | "break"; endsAt: number }) =>
+      advanceAfterFinish(e, { autostart: true });
+    timerEvents.on("timer_finished", advanceOnFinish);
+
+    useTimerStore.getState().setFromServer(advance);
+    useTimerStore.getState().finish({ expectedMode: "focus" }); // a late local timeout: no-op
+    useTimerStore.getState().setFromServer(advance); // a duplicate broadcast: no second alarm
+    await vi.advanceTimersByTimeAsync(ADVANCE_PUSH_JITTER_MS);
+    stop();
+    timerEvents.off("timer_finished", advanceOnFinish);
+
+    expect(events).toEqual([["finished", { mode: "focus", endsAt: E }]]);
+    expect(useTimerStore.getState()).toMatchObject(advance);
+    expect(pushed).toEqual([]); // the other client already wrote it
+  });
+
+  it("does not fire for a session that ends later, or after a local finish", () => {
+    const { events, stop } = collect();
+    useTimerStore.getState().setFromServer({ ...RUNNING_FOCUS, endsAt: NOW + 60_000 });
+    useTimerStore.getState().setFromServer({ mode: "break", isRunning: false, endsAt: null, remainingTime: null });
+    expect(events).toEqual([]); // a user switching modes elsewhere, not a finish
+
+    useTimerStore.getState().setFromServer({ ...RUNNING_FOCUS, endsAt: NOW - 100 });
+    useTimerStore.getState().finish({ expectedMode: "focus" }); // finished locally first
+    useTimerStore.getState().setFromServer({ mode: "break", isRunning: true, endsAt: NOW + 300_000, remainingTime: 0 });
+    stop();
+
+    expect(events.map(([name]) => name)).toEqual(["finished"]); // only the local finish
+  });
+});

@@ -7,6 +7,10 @@ import { timerEvents } from "../events/timerEvents";
 // is applied silently: no alarm and no auto-started session.
 export const FINISH_GRACE_MS = 5 * 60_000;
 
+// An advance from another client that arrives up to this long before our own
+// session would end still counts as our finish (clock skew, throttled tabs).
+export const EARLY_ADVANCE_MS = 3_000;
+
 const getResetTime = (mode: TimerMode, focusDuration: number, breakDuration: number) => {
   const ms = mode === "focus" ? focusDuration : breakDuration;
   if (isDebug) {
@@ -159,14 +163,30 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     });
   },
 
-  setFromServer: ({ mode, endsAt, remainingTime, isRunning }) =>
+  setFromServer: ({ mode, endsAt, remainingTime, isRunning }) => {
+    const s = get();
+    const now = Date.now();
+    // Another client advanced our session before our own timeout fired. Finish it
+    // here first, so this client still plays its alarm; the server's state wins below.
+    const advancesOurSession =
+      s.isRunning &&
+      s.endsAt !== null &&
+      s.endsAt <= now + EARLY_ADVANCE_MS &&
+      mode !== s.mode &&
+      (endsAt === null || endsAt > s.endsAt);
+    if (advancesOurSession && !(s.finishedAt && s.finishedAt >= s.endsAt!)) {
+      set({ finishedAt: now });
+      emitFinish(s.mode, s.endsAt!, now);
+    }
+
     set({
       mode,
       endsAt,
       remainingTime,
       isRunning,
-      serverTimer: { data: { mode, endsAt, remainingTime, isRunning }, at: Date.now() },
-    }),
+      serverTimer: { data: { mode, endsAt, remainingTime, isRunning }, at: now },
+    });
+  },
 
   finish: ({ expectedMode }) => {
     const s = get();
@@ -184,7 +204,11 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       finishedAt: now,
     });
 
-    const event = now - s.endsAt > FINISH_GRACE_MS ? "timer_expired" : "timer_finished";
-    timerEvents.emit(event, { mode: s.mode, endsAt: s.endsAt });
+    emitFinish(s.mode, s.endsAt, now);
   },
 }));
+
+function emitFinish(mode: TimerMode, endsAt: number, now: number) {
+  const event = now - endsAt > FINISH_GRACE_MS ? "timer_expired" : "timer_finished";
+  timerEvents.emit(event, { mode, endsAt });
+}
