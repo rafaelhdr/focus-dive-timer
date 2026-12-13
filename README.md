@@ -32,7 +32,7 @@ Vite. For an unminified build to debug, run
 
 The submitted package is built from this repository with no other inputs:
 
-1. Install Node.js 24 and pnpm 10.15.1 (`corepack enable` picks the pinned version).
+1. Install Node.js 22 (the version CI uses) and pnpm 10.15.1 (`corepack enable` picks the pinned version).
 2. `pnpm install --frozen-lockfile`
 3. `cp .env.example .env` and set the `VITE_*` values to the production ones. They end up
    in the public bundle anyway: URLs, the Slack client ID and the Sentry DSN, no secrets.
