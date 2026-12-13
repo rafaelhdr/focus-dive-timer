@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { CircleCheckBig, Info } from 'lucide-react';
 import { FaSlack } from 'react-icons/fa6';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { useSlackConnectionStatus } from '@/hooks/useSlack';
 import Navigation from '@/components/Navigation';
 import Footer from '@/components/Footer';
@@ -20,7 +20,6 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 
 const Integrations = () => {
   const navigate = useNavigate();
-  const { toast } = useToast();
   const { data: user } = useMe();
   const { data: slackData, isPending: isSlackPending } = useSlackConnectionStatus();
   const isSlackConnected = slackData?.is_connected ?? false;
@@ -43,10 +42,7 @@ const Integrations = () => {
   };
 
   const handleSlackDisconnected = () => {
-    toast({
-      title: 'Disconnected',
-      description: 'Your Slack account has been disconnected from Focus Dive.',
-    });
+    toast.success('Disconnected', { description: 'Your Slack account has been disconnected from Focus Dive.' });
   };
 
   return (

@@ -1,21 +1,17 @@
 import { Button } from "@focusdive/ui";
 import { Timer, TimerControls } from "@focusdive/timer";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useLogout } from "@focusdive/auth";
 import PreferencesPanel from '@/components/PreferencesPanel';
 import { LogOut } from "lucide-react";
 
 export const Dashboard = () => {
-  const { toast } = useToast();
   const logout = useLogout();
 
   const handleLogout = () => {
     logout();
-    toast({
-      title: "Logged out",
-      description: "You've been successfully logged out",
-    });
+    toast.success("Logged out", { description: "You've been successfully logged out" });
   };
 
   return (

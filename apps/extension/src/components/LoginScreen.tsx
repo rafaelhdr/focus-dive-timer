@@ -3,7 +3,7 @@ import { Button } from "@focusdive/ui";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
@@ -19,9 +19,6 @@ export const LoginScreen = () => {
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [step, setStep] = useState<"email" | "token">("email");
-  const {
-    toast
-  } = useToast();
 
   const requestLoginToken = useRequestLoginToken();
   const verifyLoginToken = useVerifyLoginToken();
@@ -54,11 +51,7 @@ export const LoginScreen = () => {
       ]);
       setStep("token");
     } catch (_) {
-      toast({
-        title: "Error",
-        description: "Failed to send verification token. Please try again.",
-        variant: "destructive"
-      });
+      toast.error("Error", { description: "Failed to send verification token. Please try again." });
     }
   };
 
@@ -75,11 +68,7 @@ export const LoginScreen = () => {
       await setLoginStep("email");
       setStep(null);
     } catch (_) {
-      toast({
-        title: "Error",
-        description: "Invalid token. Please try again.",
-        variant: "destructive"
-      });
+      toast.error("Error", { description: "Invalid token. Please try again." });
     }
   };
 
