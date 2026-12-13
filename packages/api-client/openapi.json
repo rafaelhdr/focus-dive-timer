@@ -139,6 +139,33 @@
         ]
       }
     },
+    "/v1/users/ws-ticket": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Create Ws Ticket",
+        "description": "A single-use ticket for `/ws/timer?ticket=...`; expires after `expires_in` seconds.",
+        "operationId": "create_ws_ticket_v1_users_ws_ticket_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WsTicketOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/preferences": {
       "get": {
         "tags": [
@@ -966,6 +993,24 @@
           "refresh_token"
         ],
         "title": "VerifyOut"
+      },
+      "WsTicketOut": {
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "title": "Ticket"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ticket",
+          "expires_in"
+        ],
+        "title": "WsTicketOut"
       }
     },
     "securitySchemes": {
