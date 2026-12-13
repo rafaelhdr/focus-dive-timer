@@ -149,6 +149,24 @@ describe("an advance from another client before our own timeout fired", () => {
     expect(pushed).toEqual([]); // the other client already wrote it
   });
 
+  it("does not push an advance the server already holds, even if the clock ticks", async () => {
+    const E = NOW + 1_000;
+    useTimerStore.getState().setFromServer({ ...RUNNING_FOCUS, endsAt: E });
+    const advance = { mode: "break" as const, isRunning: true, endsAt: E + 300_000, remainingTime: 0 };
+    const advanceOnFinish = (e: { mode: "focus" | "break"; endsAt: number }) => {
+      vi.setSystemTime(Date.now() + 5); // the finish listener runs a few ms later
+      advanceAfterFinish(e, { autostart: true });
+    };
+    timerEvents.on("timer_finished", advanceOnFinish);
+
+    useTimerStore.getState().setFromServer(advance);
+    await vi.advanceTimersByTimeAsync(ADVANCE_PUSH_JITTER_MS);
+    timerEvents.off("timer_finished", advanceOnFinish);
+
+    expect(useTimerStore.getState()).toMatchObject(advance);
+    expect(pushed).toEqual([]);
+  });
+
   it("does not fire for a session that ends later, or after a local finish", () => {
     const { events, stop } = collect();
     useTimerStore.getState().setFromServer({ ...RUNNING_FOCUS, endsAt: NOW + 60_000 });

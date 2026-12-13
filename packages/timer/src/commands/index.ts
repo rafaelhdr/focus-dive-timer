@@ -73,6 +73,8 @@ export function advanceAfterFinish(
     const server = s.serverTimer;
     // Another client's advance (or any newer server state) already arrived.
     if (server && server.at >= advancedAt && server.data.endsAt !== finished.endsAt) return;
+    // The server already holds this advance (it arrived just before our finish).
+    if (server && sameTimer(server.data, next)) return;
 
     if (s.isRunning && s.endsAt === finished.endsAt) {
       // A server echo of the finished session (get_timer reply) reverted us.

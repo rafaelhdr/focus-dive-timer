@@ -168,6 +168,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     const now = Date.now();
     // Another client advanced our session before our own timeout fired. Finish it
     // here first, so this client still plays its alarm; the server's state wins below.
+    const serverTimer = { data: { mode, endsAt, remainingTime, isRunning }, at: now };
     const advancesOurSession =
       s.isRunning &&
       s.endsAt !== null &&
@@ -175,7 +176,8 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       mode !== s.mode &&
       (endsAt === null || endsAt > s.endsAt);
     if (advancesOurSession && !(s.finishedAt && s.finishedAt >= s.endsAt!)) {
-      set({ finishedAt: now });
+      // Record the server state first: the finish listeners push, and must see it.
+      set({ finishedAt: now, serverTimer });
       emitFinish(s.mode, s.endsAt!, now);
     }
 
@@ -184,7 +186,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       endsAt,
       remainingTime,
       isRunning,
-      serverTimer: { data: { mode, endsAt, remainingTime, isRunning }, at: now },
+      serverTimer,
     });
   },
 
