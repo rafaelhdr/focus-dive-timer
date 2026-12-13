@@ -3,6 +3,7 @@ import { getState, restoreState, setState, type TimerState } from "./state";
 import { type TimerFields, type TimerSyncPayload } from "../types";
 
 export async function applyTimerSync(synced: Partial<TimerSyncPayload>) {
+  await restoreState();
   const patch: Partial<TimerState> = {
     focusBeepEnabled: synced.focusBeepEnabled ?? false,
     focusBeepVolume: synced.focusBeepVolume ?? 50,
@@ -12,7 +13,12 @@ export async function applyTimerSync(synced: Partial<TimerSyncPayload>) {
     defaultFocusDuration: synced.defaultFocusDuration ?? 25,
     defaultBreakDuration: synced.defaultBreakDuration ?? 5,
   };
-  if ("endsAt" in synced) {
+  // A running session that already ended here was advanced by this background;
+  // the popup forwarding it (a stale server reply, e.g. after a failed push)
+  // must not revert that advance.
+  const alreadyFinished =
+    synced.isRunning === true && synced.endsAt != null && synced.endsAt === getState().lastFinishedEndsAt;
+  if ("endsAt" in synced && !alreadyFinished) {
     Object.assign(patch, {
       endsAt: synced.endsAt ?? null,
       mode: synced.mode ?? "focus",

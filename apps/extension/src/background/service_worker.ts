@@ -4,6 +4,7 @@ import { clearAlarm, createAlarm } from "../browser/alarms";
 import { getState } from "./state";
 import { claimFinish } from "./commands";
 import { resumeAction } from "./schedule";
+import { advanceAfterSessionEnd } from "./listeners/timerFinished";
 
 // Fires at endsAt and wakes a terminated service worker / unloaded event page.
 export const FINISH_ALARM = "focusdive:timer-finish";
@@ -58,7 +59,10 @@ export async function tick(): Promise<void> {
       timerEvents.emit("timer_finished", { mode: s.mode, endsAt: s.endsAt });
     }
   } else if (action === "expire") {
-    await claimFinish(s.endsAt);
+    // Noticed long after it ended: advance and push silently (no alarm, no autostart).
+    if (await claimFinish(s.endsAt)) {
+      await advanceAfterSessionEnd({ mode: s.mode, endsAt: s.endsAt }, { stale: true });
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import { STALE_FINISH_MS, resumeAction } from "./schedule";
 
 const store = new Map<string, unknown>();
 const emitted: unknown[] = [];
+const pushed: unknown[] = [];
 const alarms = new Map<string, unknown>();
 
 vi.mock("@focusdive/storage", () => ({
@@ -12,12 +13,14 @@ vi.mock("@focusdive/storage", () => ({
 }));
 
 vi.mock("@focusdive/timer", () => ({
-  timerEvents: { emit: (_: string, payload: unknown) => emitted.push(payload) },
+  timerEvents: { emit: (_: string, payload: unknown) => emitted.push(payload), on: vi.fn() },
+  updateTimer: async (next: unknown) => void pushed.push(next),
   formatRemainingTime: ({ endsAt }: { endsAt: number }) =>
     String(Math.floor((endsAt - Date.now()) / 60_000)),
 }));
 
 vi.mock("../libs/badge", () => ({ setBadge: vi.fn(), clearBadge: vi.fn() }));
+vi.mock("../browser", () => ({ playAlarm: vi.fn() }));
 
 // Runs once inside the next clearAlarm, before the clear takes effect.
 let beforeClear: (() => Promise<void>) | null = null;
@@ -109,15 +112,20 @@ describe("background countdown across restarts", () => {
     expect(emitted).toEqual([{ mode: "focus", endsAt }]);
   });
 
-  it("records a long-missed finish silently", async () => {
+  it("records a long-missed finish silently and still pushes the advance", async () => {
     const endsAt = NOW - STALE_FINISH_MS - 60_000;
-    store.set(KEY, { endsAt, mode: "focus", isRunning: true });
+    // autostartBreak on: a stale finish must still not auto-start the break.
+    store.set(KEY, { endsAt, mode: "focus", isRunning: true, autostartBreak: true });
+    pushed.length = 0;
 
     const w = await restartWorker();
     await w.syncBackgroundFromState();
 
-    expect(emitted).toEqual([]);
-    expect(store.get(KEY)).toMatchObject({ lastFinishedEndsAt: endsAt });
+    const silentNext = { mode: "break", isRunning: false, endsAt: null, remainingTime: 5 * 60_000 };
+    expect(emitted).toEqual([]); // no timer_finished: no alarm
+    expect(store.get(KEY)).toMatchObject({ lastFinishedEndsAt: endsAt, ...silentNext });
+    // Without this push the server keeps the long-finished session "running".
+    expect(pushed).toEqual([silentNext]);
   });
 
   it("does not drop a newer session's alarm when it is armed during a finish", async () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TimerSyncPayload } from "../types";
 
 const store = new Map<string, unknown>();
@@ -20,7 +20,9 @@ vi.mock("./timer", () => ({ syncBackgroundFromState: vi.fn() }));
 
 import { applyTimerSync, nextAfterFinish } from "./commands";
 import { getState, setState } from "./state";
-import { registerTimerFinishedListener } from "./listeners/timerFinished";
+import { PUSH_RETRY_DELAYS_MS, registerTimerFinishedListener } from "./listeners/timerFinished";
+
+const RETRY_TOTAL_MS = PUSH_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0);
 
 const NOW = 1_700_000_000_000;
 const PREFS: TimerSyncPayload = {
@@ -93,15 +95,49 @@ describe("background finish listener (single owner)", () => {
     expect(updateTimer).toHaveBeenCalledWith(expect.objectContaining({ mode: "focus", isRunning: false }));
   });
 
-  it("swallows a failed push and a failed alarm", async () => {
-    await setState(PREFS);
-    playAlarm.mockRejectedValue(new Error("no audio"));
-    updateTimer.mockRejectedValue(new Error("offline"));
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  describe("when the push fails", () => {
+    beforeEach(() => void vi.useFakeTimers({ now: NOW }));
+    afterEach(() => void vi.useRealTimers());
 
-    await expect(finish({ mode: "focus", endsAt: NOW })).resolves.toBeUndefined();
-    expect(getState()).toMatchObject({ mode: "break", isRunning: true });
-    warn.mockRestore();
+    it("retries with backoff, then gives up quietly; a failed alarm doesn't stop it", async () => {
+      await setState(PREFS);
+      playAlarm.mockRejectedValue(new Error("no audio"));
+      updateTimer.mockRejectedValue(new Error("offline"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const done = finish({ mode: "focus", endsAt: NOW });
+      await vi.advanceTimersByTimeAsync(RETRY_TOTAL_MS);
+      await expect(done).resolves.toBeUndefined();
+
+      expect(updateTimer).toHaveBeenCalledTimes(PUSH_RETRY_DELAYS_MS.length + 1);
+      expect(getState()).toMatchObject({ mode: "break", isRunning: true });
+      warn.mockRestore();
+    });
+
+    it("stops retrying once the advance is superseded", async () => {
+      await setState(PREFS);
+      updateTimer.mockRejectedValueOnce(new Error("offline"));
+
+      const done = finish({ mode: "focus", endsAt: NOW });
+      await vi.advanceTimersByTimeAsync(0);
+      await setState({ mode: "focus", isRunning: false, endsAt: null }); // a user action
+      await vi.advanceTimersByTimeAsync(RETRY_TOTAL_MS);
+      await done;
+
+      expect(updateTimer).toHaveBeenCalledTimes(1);
+    });
+
+    it("pushes on the next attempt once the network is back", async () => {
+      await setState(PREFS);
+      updateTimer.mockRejectedValueOnce(new Error("offline"));
+
+      const done = finish({ mode: "focus", endsAt: NOW });
+      await vi.advanceTimersByTimeAsync(PUSH_RETRY_DELAYS_MS[0]);
+      await done;
+
+      expect(updateTimer).toHaveBeenCalledTimes(2);
+      expect(updateTimer).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "break", isRunning: true }));
+    });
   });
 });
 
@@ -113,6 +149,16 @@ describe("applyTimerSync", () => {
 
     await applyTimerSync({ ...prefsOnly, focusBeepEnabled: false });
     expect(getState()).toMatchObject({ endsAt: NOW + 60_000, isRunning: true, focusBeepEnabled: false });
+  });
+
+  it("ignores a forwarded session that this background already finished", async () => {
+    const advanced = { mode: "break" as const, isRunning: true, endsAt: NOW + 300_000, remainingTime: 0 };
+    await setState({ ...advanced, lastFinishedEndsAt: NOW - 1_000 });
+
+    // The popup forwards a stale server reply (the push failed): the old session.
+    await applyTimerSync({ ...PREFS, mode: "focus", isRunning: true, endsAt: NOW - 1_000, remainingTime: 0 });
+
+    expect(getState()).toMatchObject(advanced);
   });
 
   it("applies timer fields when the popup sends them", async () => {
