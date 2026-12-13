@@ -12,7 +12,11 @@ export default defineConfig(
       "**/build/**",
       "**/.turbo/**",
       "**/node_modules/**",
-      "**/ui/**",
+      "**/.venv/**",
+      // Vendored shadcn components and generated code are not linted.
+      "apps/*/src/components/ui/**",
+      "packages/api-client/src/__generated__/**",
+      "apps/api/**",
     ],
   },
 
@@ -29,15 +33,13 @@ export default defineConfig(
   },
 
   {
-    files: ["apps/**/**/*.{ts,tsx}"],
+    files: ["{apps,packages}/**/*.{ts,tsx}"],
     plugins: {
       "react-hooks": reactHooks,
       "react-refresh": reactRefresh,
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-
-      "react-refresh/only-export-components": "off",
 
       "react-hooks/static-components": "off",
       "react-hooks/set-state-in-effect": "off",

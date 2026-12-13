@@ -27,21 +27,24 @@ function getExtensionStorageLocal(): StorageArea | null {
         new Promise((resolve, reject) => {
           c.get(key, (res: any) => {
             const err = g?.chrome?.runtime?.lastError;
-            err ? reject(new Error(err.message)) : resolve(res ?? {});
+            if (err) reject(new Error(err.message));
+            else resolve(res ?? {});
           });
         }),
       set: (items) =>
         new Promise((resolve, reject) => {
           c.set(items, () => {
             const err = g?.chrome?.runtime?.lastError;
-            err ? reject(new Error(err.message)) : resolve();
+            if (err) reject(new Error(err.message));
+            else resolve();
           });
         }),
       remove: (key) =>
         new Promise((resolve, reject) => {
           c.remove(key, () => {
             const err = g?.chrome?.runtime?.lastError;
-            err ? reject(new Error(err.message)) : resolve();
+            if (err) reject(new Error(err.message));
+            else resolve();
           });
         }),
     };
