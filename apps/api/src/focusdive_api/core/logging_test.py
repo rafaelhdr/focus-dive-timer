@@ -5,19 +5,23 @@ import logging
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from focusdive_api.core.logging import (
     REQUEST_ID_HEADER,
     TEXT_FORMAT,
     UVICORN_LOGGERS,
+    DropClientAddressFilter,
     JsonFormatter,
     RequestIdFilter,
     RequestIdMiddleware,
+    _prepare,
     configure_logging,
     json_logs_enabled,
     request_id_var,
 )
 from focusdive_api.core.logging_scrub import ScrubFilter
+from focusdive_api.core.settings import Settings
 
 log = logging.getLogger("focusdive_api.test_request_id")
 
@@ -168,12 +172,36 @@ def test_main_app_returns_request_id() -> None:
 
 @pytest.mark.parametrize(
     ("log_format", "debug", "expected"),
-    [("auto", False, True), ("auto", True, False), ("json", True, True), ("TEXT", False, False)],
+    [("auto", False, True), ("auto", True, False), ("json", True, True), ("text", False, False)],
 )
 def test_json_logs_enabled(log_format, debug, expected) -> None:
     assert json_logs_enabled(log_format, debug=debug) is expected
 
 
-def test_unknown_log_format_fails_at_startup() -> None:
-    with pytest.raises(ValueError, match="FOCUSDIVE_LOG_FORMAT"):
-        json_logs_enabled("yaml", debug=False)
+def test_unknown_log_format_fails_settings_validation() -> None:
+    with pytest.raises(ValidationError, match="log_format"):
+        Settings(log_format="yaml")
+
+
+def _access_record(msg: str, args: tuple) -> logging.LogRecord:
+    return logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, msg, args, None)
+
+
+def test_access_log_has_no_client_ip_or_port() -> None:
+    out = io.StringIO()
+    handler = logging.StreamHandler(out)
+    _prepare(handler, JsonFormatter())
+
+    args = ("203.0.113.7:51234", "GET", "/ws/timer?token=eyJa.eyJb.sig", "1.1", 200)
+    handler.handle(_access_record('%s - "%s %s HTTP/%s" %d', args))
+
+    message = json.loads(out.getvalue())["message"]
+    assert message == '- - "GET /ws/timer?token=[REDACTED] HTTP/1.1" 200'
+    assert "203.0.113.7" not in out.getvalue()
+    assert "51234" not in out.getvalue()
+
+
+def test_client_address_filter_only_touches_access_records() -> None:
+    record = logging.LogRecord("focusdive_api.x", logging.INFO, __file__, 1, "%s", ("keep",), None)
+    DropClientAddressFilter().filter(record)
+    assert record.args == ("keep",)

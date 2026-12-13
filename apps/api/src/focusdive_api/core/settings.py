@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -6,8 +8,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FOCUSDIVE_", env_file=".env")
 
     debug: bool = False
-    # auto | text | json. "auto": JSON lines in production, text when debug is on.
-    log_format: str = "auto"
+    # "auto": JSON lines in production, text when debug is on.
+    log_format: Literal["auto", "text", "json"] = "auto"
 
     slack_client_id: str
     slack_client_secret: SecretStr

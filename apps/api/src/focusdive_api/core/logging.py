@@ -7,7 +7,9 @@
 - ``JsonFormatter`` writes one JSON object per line for log aggregation in production.
 
 Nothing here adds data to a log line beyond the timestamp, level, logger name, request ID
-and the (already scrubbed) message: no headers, query strings, client IPs or emails.
+and the (already scrubbed) message: no headers or emails. uvicorn's own access line keeps
+method, path and query (credentials scrubbed); ``DropClientAddressFilter`` replaces its
+client IP and port with ``-``.
 """
 
 import json
@@ -43,6 +45,19 @@ class RequestIdFilter(logging.Filter):
         return True
 
 
+class DropClientAddressFilter(logging.Filter):
+    """Remove the client IP and port from uvicorn's access log line.
+
+    Client IPs are personal data, and the request ID is enough to correlate a request.
+    uvicorn logs ``'%s - "%s %s HTTP/%s" %d'`` with ``client_addr`` as the first argument.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "uvicorn.access" and isinstance(record.args, tuple) and record.args:
+            record.args = ("-", *record.args[1:])
+        return True
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         entry = {
@@ -65,18 +80,14 @@ class JsonFormatter(logging.Formatter):
 
 
 def json_logs_enabled(log_format: str, *, debug: bool) -> bool:
-    """``FOCUSDIVE_LOG_FORMAT``: "json", "text", or "auto" (JSON unless debug)."""
-    match log_format.strip().lower():
-        case "json":
-            return True
-        case "text":
-            return False
-        case "auto":
-            return not debug
-    raise ValueError(f"FOCUSDIVE_LOG_FORMAT must be auto, text or json, not {log_format!r}")
+    """``FOCUSDIVE_LOG_FORMAT`` (validated by Settings): "json", "text", or "auto" (JSON unless debug)."""
+    return log_format == "json" or (log_format == "auto" and not debug)
 
 
 def _prepare(handler: logging.Handler, formatter: logging.Formatter | None) -> None:
+    if not any(isinstance(f, DropClientAddressFilter) for f in handler.filters):
+        # First, so it sees uvicorn's raw args before ScrubFilter formats the message.
+        handler.filters.insert(0, DropClientAddressFilter())
     if not any(isinstance(f, RequestIdFilter) for f in handler.filters):
         handler.addFilter(RequestIdFilter())
     if not any(isinstance(f, ScrubFilter) for f in handler.filters):
