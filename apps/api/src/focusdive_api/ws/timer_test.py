@@ -65,6 +65,15 @@ class TestTimerWebSocket:
         # Not the timer loaded at connect time (A16): that would revert the running timer.
         assert without_clock(state) == {"event": "timer_state", "data": {**STORED, "version": 1}}
 
+    def test_get_timer_for_deleted_user_closes_with_4401(self, ctx) -> None:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ctx.user_repo.exists = False
+            ws.send_json({"event": "get_timer"})
+            closed = ws.receive()
+
+        assert closed["type"] == "websocket.close"
+        assert closed["code"] == 4401
+
     def test_ping_gets_pong_without_logging(self, ctx, caplog) -> None:
         caplog.set_level(logging.DEBUG, logger=ws_timer.logger.name)
         with ctx.client.websocket_connect(_url(ctx)) as ws:

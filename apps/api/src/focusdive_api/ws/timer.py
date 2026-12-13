@@ -77,8 +77,12 @@ async def ws_timer(
 
             if isinstance(msg, GetTimerMessage):
                 # Re-read: the user loaded at connect time has a stale timer (A16).
-                timer_state = await load_timer(await repo.get_user(subject) or user)
-                await _send(ws, "timer_state", timer_state)
+                fresh_user = await repo.get_user(subject)
+                if fresh_user is None:
+                    # Deleted mid-connection: end the session as on connect (4401).
+                    await ws.close(code=4401, reason="User not found")
+                    return
+                await _send(ws, "timer_state", await load_timer(fresh_user))
                 continue
 
             logger.info(f"Received timer update from {room}: {msg.data}")
