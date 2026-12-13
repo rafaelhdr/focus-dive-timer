@@ -9,13 +9,8 @@ const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {
   Sentry.init({
     dsn: sentryDsn,
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        maskAllText: false,
-        blockAllMedia: false,
-      }),
-    ],
+    // Replay is added lazily below, once the page has loaded.
+    integrations: [Sentry.browserTracingIntegration()],
     // Performance Monitoring
     tracesSampleRate: 1.0, // Capture 100% of the transactions
     // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled
@@ -34,6 +29,13 @@ if (sentryDsn) {
       urlQueryParams: { deny: ["code", "state"] },
     },
   });
+
+  const addReplay = () =>
+    import("./sentryReplay")
+      .then(({ createReplay }) => Sentry.addIntegration(createReplay()))
+      .catch((err) => console.warn("Sentry Replay could not be loaded", err));
+  if (document.readyState === "complete") void addReplay();
+  else window.addEventListener("load", () => void addReplay(), { once: true });
 } else {
   console.warn('Sentry DSN not provided - error monitoring disabled');
 }
