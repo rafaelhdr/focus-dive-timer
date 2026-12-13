@@ -152,19 +152,25 @@ class MongoUserRepo:
 
         With ``base_version``, the write only applies while the stored version still
         equals it; otherwise nothing changes and ``None`` is returned (a conflict).
-        Without it, the write applies on top of whatever is stored (last write wins),
-        retrying if another writer slips in between the read and the write.
+        Without it (old clients), the write always applies (last write wins): it retries
+        the compare-and-set if another writer slips in between the read and the write,
+        and the final attempt writes unconditionally, so an old client never conflicts.
         """
         attempts = 1 if base_version is not None else self.TIMER_WRITE_ATTEMPTS
-        for _ in range(attempts):
+        for attempt in range(1, attempts + 1):
             if base_version is not None:
                 expected = base_version
             else:
                 expected = (await self._reload(user)).timer["version"]
             stored = {**new_timer, "version": expected + 1, "updatedAt": now_ms()}
-            # Timers stored before versioning have no "version": match them as 0.
-            allowed = [expected, None] if expected == 0 else [expected]
-            if MongoUser.objects(id=user.id, timer__version__in=allowed).update(set__timer=stored):
+            filters: dict = {"id": user.id}
+            if base_version is not None or attempt < attempts:
+                # Timers stored before versioning have no "version": match them as 0.
+                allowed = [expected, None] if expected == 0 else [expected]
+                filters["timer__version__in"] = allowed
+            # Last legacy attempt: unconditional. Under that much contention another
+            # writer may store the same version number; its state is still the newer one.
+            if MongoUser.objects(**filters).update(set__timer=stored):
                 return await self._reload(user)
         return None
 
