@@ -643,6 +643,11 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "revoked": {
+            "type": "boolean",
+            "title": "Revoked",
+            "default": true
           }
         },
         "type": "object",

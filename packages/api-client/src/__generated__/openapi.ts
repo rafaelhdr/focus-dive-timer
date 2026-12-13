@@ -287,6 +287,11 @@ export interface components {
         SlackDisconnectOut: {
             /** Status */
             status: string;
+            /**
+             * Revoked
+             * @default true
+             */
+            revoked: boolean;
         };
         /** SlackOAuthStateOut */
         SlackOAuthStateOut: {

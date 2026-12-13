@@ -108,7 +108,8 @@ async def slack_disconnect(
 
     # Revoke at Slack too, so the token stops working there. A failure must not keep
     # the user connected here, so it is only logged (without the token).
-    if not await slack_service.revoke_token(user_token=slack.slack_token):
+    revoked = await slack_service.revoke_token(user_token=slack.slack_token)
+    if not revoked:
         logger.warning("Slack token revoke failed on disconnect; clearing it locally anyway")
 
     await repo.update_slack_connection(
@@ -116,7 +117,7 @@ async def slack_disconnect(
         slack_token="",
     )
 
-    return SlackDisconnectOut(status="ok")
+    return SlackDisconnectOut(status="ok", revoked=revoked)
 
 
 @router.get("/status", response_model=SlackStatusOut)

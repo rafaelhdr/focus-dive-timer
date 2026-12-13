@@ -8,6 +8,7 @@ from focusdive_api.core.settings import settings
 logger = logging.getLogger(__name__)
 
 SLACK_API_BASE_URL = "https://slack.com/api"
+REVOKE_TIMEOUT_SECONDS = 5.0
 
 
 class SlackClientProtocol(Protocol):
@@ -32,11 +33,16 @@ class SlackClient:
         if settings.debug:
             logger.info("Debug mode: skipping Slack auth.revoke")
             return True
-        async with httpx.AsyncClient() as client:
-            response = await client.post(
-                f"{SLACK_API_BASE_URL}/auth.revoke",
-                headers={"Authorization": f"Bearer {user_token}"},
-            )
+        try:
+            async with httpx.AsyncClient(timeout=REVOKE_TIMEOUT_SECONDS) as client:
+                response = await client.post(
+                    f"{SLACK_API_BASE_URL}/auth.revoke",
+                    headers={"Authorization": f"Bearer {user_token}"},
+                )
+        except httpx.HTTPError as exc:
+            # Slack unreachable or slow: report failure; the caller still disconnects locally.
+            logger.warning("Slack auth.revoke failed: %s", type(exc).__name__)
+            return False
         try:
             body = response.json()
         except ValueError:

@@ -113,7 +113,7 @@ class TestSlackDisconnect:
         )
 
         assert res.status_code == 200
-        assert res.json() == {"status": "ok"}
+        assert res.json() == {"status": "ok", "revoked": True}
 
         user = asyncio.run(ctx.user_repo.get_user("user_123"))
         assert user is not None
@@ -130,6 +130,7 @@ class TestSlackDisconnect:
         )
 
         assert res.status_code == 200
+        assert res.json() == {"status": "ok", "revoked": False}
         assert ctx.slack.revoke_calls == ["xoxp-fake-token-for-testing"]
         assert not asyncio.run(ctx.user_repo.get_user("user_123")).integrations.slack
 

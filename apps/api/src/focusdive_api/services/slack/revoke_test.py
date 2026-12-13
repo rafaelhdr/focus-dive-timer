@@ -57,3 +57,23 @@ def test_revoke_failure_returns_false_and_logs_no_token(slack_api, caplog, statu
 
     assert "auth.revoke failed" in caplog.text
     assert TOKEN not in caplog.text
+
+
+def test_network_error_returns_false_and_logs_no_token(monkeypatch, caplog) -> None:
+    real_async_client = httpx.AsyncClient
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("slack unreachable", request=request)
+
+    def async_client(*args, **kwargs) -> httpx.AsyncClient:
+        assert kwargs.get("timeout")  # never wait forever on Slack
+        return real_async_client(*args, transport=httpx.MockTransport(unreachable), **kwargs)
+
+    monkeypatch.setattr(client_module.httpx, "AsyncClient", async_client)
+    monkeypatch.setattr(settings, "debug", False)
+
+    with caplog.at_level(logging.WARNING):
+        assert _revoke() is False
+
+    assert "auth.revoke failed: ConnectError" in caplog.text
+    assert TOKEN not in caplog.text

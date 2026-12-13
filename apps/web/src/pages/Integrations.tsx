@@ -54,11 +54,19 @@ const Integrations = () => {
     }
   };
 
-  const handleSlackDisconnected = () => {
-    toast({
-      title: 'Disconnected',
-      description: 'Your Slack account has been disconnected from Focus Dive.',
-    });
+  const handleSlackDisconnected = (revoked: boolean) => {
+    toast(
+      revoked
+        ? {
+            title: 'Disconnected',
+            description: 'Your Slack account has been disconnected from Focus Dive.',
+          }
+        : {
+            title: 'Disconnected here',
+            description:
+              'Slack could not be reached to revoke access. To revoke it there too, remove Focus Dive under Slack → Apps.',
+          },
+    );
   };
 
   return (

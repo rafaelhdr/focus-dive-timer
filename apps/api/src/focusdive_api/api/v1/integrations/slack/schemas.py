@@ -16,6 +16,9 @@ class SlackConnectOut(BaseModel):
 
 class SlackDisconnectOut(BaseModel):
     status: str
+    # False when Slack could not revoke the token: it was cleared here, but the user
+    # should also remove the app in Slack to cut access there.
+    revoked: bool = True
 
 
 class SlackStatusOut(BaseModel):
