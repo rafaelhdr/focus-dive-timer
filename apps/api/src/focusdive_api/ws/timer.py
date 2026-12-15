@@ -29,7 +29,7 @@ async def ws_timer(
         raise WebSocketException(code=4401, reason="User not found")
     room = user.email
     await manager.connect(ws, room)
-    logger.info(f"WS connected to room {room}")
+    logger.info("WS connected for user %s", user.id if user else "guest")
 
     try:
         while True:
@@ -45,7 +45,7 @@ async def ws_timer(
                 continue
 
             if event == "timer_data":
-                logger.info(f"Received timer update from {room}: {data}")
+                logger.debug("Received timer update from user %s", user.id if user else "guest")
                 try:
                     timer = Timer.model_validate(data).to_state()
                 except ValidationError:
@@ -66,7 +66,7 @@ async def ws_timer(
                     )
                 continue
 
-            logger.warning(f"Unknown event received: {event}")
+            logger.warning("Unknown event received: %r", str(event)[:64])
             await ws.send_json({"event": "error", "data": {"message": "unknown_event"}})
 
     except WebSocketDisconnect:
