@@ -13,6 +13,7 @@ export default defineConfig(
       "**/.turbo/**",
       "**/node_modules/**",
       "**/.venv/**",
+      "**/.claude/**",
       // Vendored shadcn components and generated code are not linted.
       "apps/*/src/components/ui/**",
       "packages/api-client/src/__generated__/**",
