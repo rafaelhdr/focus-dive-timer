@@ -1,20 +1,15 @@
-from fastapi import Depends, HTTPException, WebSocket
+from fastapi import Depends, HTTPException, WebSocket, WebSocketException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 
-from focusdive_api.core.jwt import TokenService, get_token_service
+from focusdive_api.core.jwt import TokenService, TokenType, get_token_service
 
 bearer = HTTPBearer(auto_error=True)
 
 
-async def get_current_subject(
-    creds: HTTPAuthorizationCredentials = Depends(bearer),
-    tokens: TokenService = Depends(get_token_service),
-) -> str:
-    token = creds.credentials
-
+def _subject_from(tokens: TokenService, token: str, expected_type: TokenType) -> str:
     try:
-        payload = tokens.decode_token(token)
+        payload = tokens.decode_token(token, expected_type=expected_type)
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token") from None
 
@@ -23,6 +18,22 @@ async def get_current_subject(
         raise HTTPException(status_code=401, detail="Invalid token")
 
     return str(subject)
+
+
+async def get_current_subject(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+    tokens: TokenService = Depends(get_token_service),
+) -> str:
+    """Subject of a valid **access** token. Refresh tokens are rejected."""
+    return _subject_from(tokens, creds.credentials, "access")
+
+
+async def get_refresh_subject(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+    tokens: TokenService = Depends(get_token_service),
+) -> str:
+    """Subject of a valid **refresh** token. Only for ``/refresh-token``."""
+    return _subject_from(tokens, creds.credentials, "refresh")
 
 
 async def get_current_subject_ws(
@@ -37,16 +48,14 @@ async def get_current_subject_ws(
             token = auth.split(" ", 1)[1]
 
     if not token:
-        await websocket.close(code=4401)
-        raise RuntimeError("Missing token")
+        raise WebSocketException(code=4401, reason="Missing token")
 
     try:
-        payload = tokens.decode_token(token)
-        subject = payload.get("sub")
-        if not subject:
-            await websocket.close(code=4401)
-            raise RuntimeError("Missing sub")
-        return subject
-    except Exception:
-        await websocket.close(code=4401)
-        raise
+        payload = tokens.decode_token(token, expected_type="access")
+    except JWTError:
+        raise WebSocketException(code=4401, reason="Invalid token") from None
+
+    subject = payload.get("sub")
+    if not subject:
+        raise WebSocketException(code=4401, reason="Invalid token")
+    return str(subject)
