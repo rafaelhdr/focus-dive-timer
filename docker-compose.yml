@@ -46,6 +46,10 @@ services:
     environment:
       FOCUSDIVE_DEBUG: "true"
       FOCUSDIVE_JWT_SECRET: "${JWT_SECRET:-dev-secret-not-for-prod}"
+      # Comma-separated Fernet keys for Slack tokens at rest (first one encrypts).
+      # Empty = legacy key derived from FOCUSDIVE_JWT_SECRET. Generate one with:
+      #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      FOCUSDIVE_TOKEN_ENCRYPTION_KEYS: "${TOKEN_ENCRYPTION_KEYS:-}"
       FOCUSDIVE_MONGO_URI: "mongodb://db:27017"
       FOCUSDIVE_MONGO_DB: "focusdive"
       FOCUSDIVE_REDIS_URL: "redis://redis:6379/0"
