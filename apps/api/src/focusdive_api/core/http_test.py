@@ -25,3 +25,26 @@ def test_close_closes_client_and_next_call_recreates() -> None:
         await http.close_http_client()  # idempotent
 
     asyncio.run(run())
+
+
+def test_lifespan_closes_client_even_if_mongo_disconnect_fails(monkeypatch) -> None:
+    from fastapi import FastAPI
+
+    from focusdive_api import main
+
+    def failing_disconnect() -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(main, "connect_mongo", lambda: None)
+    monkeypatch.setattr(main, "disconnect_mongo", failing_disconnect)
+
+    async def run() -> None:
+        client = None
+        try:
+            async with main.lifespan(FastAPI()):
+                client = http.get_http_client()
+        except RuntimeError:
+            pass
+        assert client is not None and client.is_closed
+
+    asyncio.run(run())

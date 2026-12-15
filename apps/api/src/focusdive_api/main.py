@@ -39,9 +39,13 @@ origins = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     connect_mongo()
-    yield
-    disconnect_mongo()
-    await close_http_client()
+    try:
+        yield
+    finally:
+        try:
+            disconnect_mongo()
+        finally:
+            await close_http_client()
 
 
 def create_app() -> FastAPI:
