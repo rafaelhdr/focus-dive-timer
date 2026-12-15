@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 
@@ -20,6 +21,7 @@ export default defineConfig(({ mode: _mode }) => ({
   },
   plugins: [
     react(),
+    tailwindcss(),
     sentryVitePlugin({
       authToken: sentryAuthToken,
       org: "focus-dive",

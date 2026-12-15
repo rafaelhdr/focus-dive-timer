@@ -16,8 +16,8 @@ const Timer: React.FC<TimerProps> = ({ time, mode, isActive, onAddFocusMinutes, 
       className={cn(
         "timer-container rounded-2xl p-8 md:p-12 transition-all duration-500 shadow-lg relative",
         mode === 'focus' 
-          ? "bg-gradient-to-br from-primary/90 to-primary/70 dark:from-primary/80 dark:to-primary/60" 
-          : "bg-gradient-to-br from-emerald-500/90 to-emerald-500/70 dark:from-emerald-600/80 dark:to-emerald-600/60",
+          ? "bg-linear-to-br from-primary/90 to-primary/70 dark:from-primary/80 dark:to-primary/60" 
+          : "bg-linear-to-br from-emerald-500/90 to-emerald-500/70 dark:from-emerald-600/80 dark:to-emerald-600/60",
         isActive ? "animate-pulse-soft" : ""
       )}
     >
@@ -34,7 +34,7 @@ const Timer: React.FC<TimerProps> = ({ time, mode, isActive, onAddFocusMinutes, 
         onClick={() => onAddFocusMinutes(5)}
         size="sm"
         variant="secondary"
-        className="absolute bottom-4 right-4 bg-white/20 hover:bg-white/30 text-white border-white/30 backdrop-blur-sm"
+        className="absolute bottom-4 right-4 bg-white/20 hover:bg-white/30 text-white border-white/30 backdrop-blur-xs"
       >
         +5 Focus
       </Button>}
