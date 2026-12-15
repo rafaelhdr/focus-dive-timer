@@ -5,7 +5,8 @@ import { replayIntegration } from "@sentry/react";
 
 export function createReplay() {
   return replayIntegration({
-    maskAllText: false,
-    blockAllMedia: false,
+    // Emails and Slack settings are shown on screen: keep them out of replays.
+    maskAllText: true,
+    blockAllMedia: true,
   });
 }

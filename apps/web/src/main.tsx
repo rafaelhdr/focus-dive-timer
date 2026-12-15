@@ -13,7 +13,7 @@ if (sentryDsn) {
     // Replay is added lazily below, once the page has loaded.
     integrations: [Sentry.browserTracingIntegration()],
     // Performance Monitoring
-    tracesSampleRate: 1.0, // Capture 100% of the transactions
+    tracesSampleRate: 0.1, // Capture 10% of the transactions
     // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled
     tracePropagationTargets: ["localhost", /^https:\/\/api\.focusdive\.app\//, /^https:\/\/.*\.focusdive\.app\//],
     // Session Replay
