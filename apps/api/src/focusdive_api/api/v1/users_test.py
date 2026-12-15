@@ -1,6 +1,11 @@
 import asyncio
 import re
 
+import pytest
+
+from focusdive_api.core.jwt import JwtTokenService, get_token_service
+from focusdive_api.main import app
+
 
 class TestLogin:
     def test_auth_login_sends_code_and_stores_in_redis(self, ctx, email) -> None:
@@ -128,7 +133,7 @@ class TestRefreshToken:
         client = ctx.client
         fake_tokens = ctx.tokens
 
-        token = fake_tokens.create_access_token(user_id="user_123")
+        token = fake_tokens.create_refresh_token(user_id="user_123")
 
         res = client.post(
             "/v1/users/refresh-token",
@@ -137,8 +142,18 @@ class TestRefreshToken:
         assert res.status_code == 200
 
         data = res.json()
-        assert "access_token" in data
-        assert "refresh_token" in data
+        assert data["access_token"] == "access:user_123"
+        assert data["refresh_token"] == "refresh:user_123"
+
+    def test_refresh_token_rejects_access_token(self, ctx):
+        # A stolen access token must not be able to mint a long-lived refresh token.
+        token = ctx.tokens.create_access_token(user_id="user_123")
+
+        res = ctx.client.post(
+            "/v1/users/refresh-token",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 401
 
 
 class TestMe:
@@ -153,6 +168,12 @@ class TestMe:
         res = client.get("/v1/users/me", headers={"Authorization": "Bearer nope"})
         assert res.status_code == 401
 
+    def test_users_me_rejects_refresh_token(self, ctx) -> None:
+        token = ctx.tokens.create_refresh_token(user_id="user_123")
+
+        res = ctx.client.get("/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 401
+
     def test_users_me_returns_ok_with_valid_token(self, ctx, email) -> None:
         client = ctx.client
         fake_tokens = ctx.tokens
@@ -164,3 +185,36 @@ class TestMe:
 
         data = res.json()
         assert data.get("email") == email
+
+
+class TestRealJwtTokenTypes:
+    """Same checks with the real JwtTokenService instead of the fake."""
+
+    @pytest.fixture
+    def real_tokens(self, ctx):
+        service = JwtTokenService()
+        app.dependency_overrides[get_token_service] = lambda: service
+        return service
+
+    def test_real_refresh_token_cannot_call_me(self, ctx, real_tokens) -> None:
+        token = real_tokens.create_refresh_token(user_id="user_123")
+        res = ctx.client.get("/v1/users/me", headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 401
+
+    def test_real_access_token_cannot_refresh(self, ctx, real_tokens) -> None:
+        token = real_tokens.create_access_token(user_id="user_123")
+        res = ctx.client.post(
+            "/v1/users/refresh-token", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert res.status_code == 401
+
+    def test_real_refresh_flow(self, ctx, real_tokens) -> None:
+        refresh = real_tokens.create_refresh_token(user_id="user_123")
+        res = ctx.client.post(
+            "/v1/users/refresh-token", headers={"Authorization": f"Bearer {refresh}"}
+        )
+        assert res.status_code == 200
+
+        access = res.json()["access_token"]
+        me = ctx.client.get("/v1/users/me", headers={"Authorization": f"Bearer {access}"})
+        assert me.status_code == 200
