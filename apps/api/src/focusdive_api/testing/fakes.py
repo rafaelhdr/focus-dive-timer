@@ -74,22 +74,6 @@ class FakeRedis:
     async def get(self, key: str) -> str | None:
         return self.data.get(key)
 
-    def pubsub(self) -> FakePubSub:
-        return FakePubSub(self)
-
-    async def publish(self, channel: str, message: str) -> int:
-        if self.publish_error is not None:
-            raise self.publish_error
-        self.published.append((channel, message))
-        receivers = [
-            ps for ps in self.pubsubs if any(fnmatch.fnmatchcase(channel, p) for p in ps.patterns)
-        ]
-        for ps in receivers:
-            ps.push(
-                {"type": "pmessage", "pattern": ps.patterns[0], "channel": channel, "data": message}
-            )
-        return len(receivers)
-
     async def delete(self, *keys: str) -> int:
         deleted = 0
         for key in keys:
@@ -111,6 +95,22 @@ class FakeRedis:
     async def expire(self, key, ttl):
         self.expirations[key] = ttl
         return True
+
+    def pubsub(self) -> FakePubSub:
+        return FakePubSub(self)
+
+    async def publish(self, channel: str, message: str) -> int:
+        if self.publish_error is not None:
+            raise self.publish_error
+        self.published.append((channel, message))
+        receivers = [
+            ps for ps in self.pubsubs if any(fnmatch.fnmatchcase(channel, p) for p in ps.patterns)
+        ]
+        for ps in receivers:
+            ps.push(
+                {"type": "pmessage", "pattern": ps.patterns[0], "channel": channel, "data": message}
+            )
+        return len(receivers)
 
 
 class FakeMailer(Mailer):
