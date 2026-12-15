@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     login_code_ttl_seconds: int = 300
 
     sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.1
+    sentry_profile_session_sample_rate: float = 0.0
 
 
 settings = Settings()  # type: ignore[call-arg]
