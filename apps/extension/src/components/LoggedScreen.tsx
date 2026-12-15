@@ -1,16 +1,15 @@
 import { Dashboard } from "./Dashboard";
-import { useTimerElapsedDetector, useTimerRealtime } from "@focusdive/timer";
-import { useOnTimerFinished } from "@/hooks/useOnTimerFinished";
-import { useTimerFinishedAlarm } from "@/hooks/useTimerFinishedAlarm";
+import { useTimerRealtime } from "@focusdive/timer";
 import { usePreferencesTimerBridge } from "@/hooks/usePreferencesTimerBridge";
 import { useTimerWorkerBridge } from "@/hooks/useTimerWorkerBridge";
 
+// The popup only displays the timer and forwards user actions. The background
+// worker owns session completion (alarm sound and auto-advance), so there is no
+// elapsed detector, finish handler or alarm here: with the popup open those used
+// to run a second time.
 function TimerEffects() {
   useTimerRealtime();
-  useTimerElapsedDetector();
-  useOnTimerFinished();
   usePreferencesTimerBridge();
-  useTimerFinishedAlarm();
   useTimerWorkerBridge();
   return null;
 }
