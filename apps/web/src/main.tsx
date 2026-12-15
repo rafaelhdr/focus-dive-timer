@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import * as Sentry from "@sentry/react";
 import App from './App.tsx'
+import { installPreloadErrorReload } from './utils/chunkReload'
 import './index.css'
 
 // Initialize Sentry only if DSN is provided
@@ -39,6 +40,8 @@ if (sentryDsn) {
 } else {
   console.warn('Sentry DSN not provided - error monitoring disabled');
 }
+
+installPreloadErrorReload();
 
 // React 19 root error hooks. Render errors inside the tree are already
 // reported by <SentryErrorBoundary>, so only uncaught/recoverable ones here.

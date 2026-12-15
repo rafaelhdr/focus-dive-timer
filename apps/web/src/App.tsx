@@ -1,11 +1,13 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router";
 import { ThemeProvider } from "./contexts/ThemeProvider";
 import SentryErrorBoundary from "./components/SentryErrorBoundary";
+import ChunkErrorBoundary from "./components/ChunkErrorBoundary";
+import { lazyWithReload as lazy } from "./utils/chunkReload";
 import Index from "./pages/Index";
 // Every route except "/" is code-split; they load on first navigation.
 const Preferences = lazy(() => import("./pages/Preferences/PreferencesPage"));
@@ -42,6 +44,11 @@ function TimerEffects() {
   return null;
 }
 
+function RouteChunkBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <ChunkErrorBoundary resetKey={pathname}>{children}</ChunkErrorBoundary>;
+}
+
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -54,23 +61,25 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
-            <Suspense fallback={null}>
-              <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route path="/" element={<Index />} />
-                <Route path="/about-pomodoro" element={<AboutPomodoro />} />
-                <Route path="/preferences" element={<Preferences />} />
-                <Route path="/integrations" element={<Integrations />} />
-                <Route path="/integrations/slack" element={<Integrations />} />
-                <Route path="/slack/connect" element={<SlackConnect />} />
-                <Route path="/privacy-policy" element={<PrivacyPolicy />} />
-                <Route path="/support" element={<Support />} />
-                <Route path="/terms-of-service" element={<TermsOfService />} />
-                <Route path="/sub-processors" element={<SubProcessors />} />
-                {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </Suspense>
+            <RouteChunkBoundary>
+              <Suspense fallback={null}>
+                <Routes>
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/" element={<Index />} />
+                  <Route path="/about-pomodoro" element={<AboutPomodoro />} />
+                  <Route path="/preferences" element={<Preferences />} />
+                  <Route path="/integrations" element={<Integrations />} />
+                  <Route path="/integrations/slack" element={<Integrations />} />
+                  <Route path="/slack/connect" element={<SlackConnect />} />
+                  <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+                  <Route path="/support" element={<Support />} />
+                  <Route path="/terms-of-service" element={<TermsOfService />} />
+                  <Route path="/sub-processors" element={<SubProcessors />} />
+                  {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+                  <Route path="*" element={<NotFound />} />
+                </Routes>
+              </Suspense>
+            </RouteChunkBoundary>
           </BrowserRouter>
         </TooltipProvider>
       </QueryClientProvider>
