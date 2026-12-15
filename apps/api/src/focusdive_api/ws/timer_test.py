@@ -2,6 +2,7 @@ import logging
 import time
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from focusdive_api.ws import timer as ws_timer
 
@@ -39,6 +40,17 @@ class TestTimerWebSocket:
             msg = ws.receive_json()
 
         assert msg == {"event": "timer_state", "data": sentinel}
+
+    def test_ws_rejects_refresh_token(self, ctx) -> None:
+        token = ctx.tokens.create_refresh_token(user_id="user_123")
+
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            ctx.client.websocket_connect(f"/ws/timer?token={token}"),
+        ):
+            pass
+
+        assert exc.value.code == 4401
 
     def test_valid_update_is_broadcast_to_a_second_client(self, ctx, triggers) -> None:
         with (

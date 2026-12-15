@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from fastapi import HTTPException
+from jose import JWTError
 
 from focusdive_api.emails.deps import Mailer
 from focusdive_api.users.repo import (
@@ -25,10 +25,17 @@ class FakeRedis:
         self.expirations: dict[str, int] = {}
         self._attempts: dict[str, int] = {}
 
-    async def set(self, key: str, value: str, ex: int | None = None) -> None:
+    async def set(
+        self, key: str, value: str, ex: int | None = None, nx: bool = False
+    ) -> bool | None:
+        # Like redis-py: with nx=True, returns None when the key already exists.
+        # Keys never expire on their own here; tests delete them to "wait".
+        if nx and key in self.data:
+            return None
         self.data[key] = value
         if ex is not None:
             self.expirations[key] = ex
+        return True
 
     async def get(self, key: str) -> str | None:
         return self.data.get(key)
@@ -44,7 +51,7 @@ class FakeRedis:
         return deleted
 
     async def incr(self, key):
-        self._attempts[key] = int(self._attempts.get(key, 0)) + 1
+        self._attempts[key] = int(self.data.get(key, 0)) + 1
         self.data[key] = str(self._attempts[key])
         return self._attempts[key]
 
@@ -159,12 +166,16 @@ class FakeTokenService:
         return f"access:{user_id}"
 
     def create_refresh_token(self, *, user_id: str) -> str:
-        return f"access:{user_id}"
+        return f"refresh:{user_id}"
 
-    def decode_token(self, token: str) -> dict:
-        if token.startswith("access:"):
-            return {"sub": token[len("access:") :]}
-        raise HTTPException(status_code=401, detail="Invalid token")
+    def decode_token(self, token: str, *, expected_type: str) -> dict:
+        """Tokens look like ``<type>:<sub>``; the type must match, like the real service."""
+        token_type, _, subject = token.partition(":")
+        if token_type not in ("access", "refresh") or not subject:
+            raise JWTError("Invalid token")
+        if token_type != expected_type:
+            raise JWTError("Unexpected token type")
+        return {"sub": subject, "type": token_type}
 
     def issue_token_pair(self, *, user_id: str):
         return TokenPair(access_token=f"access:{user_id}", refresh_token=f"refresh:{user_id}")

@@ -52,7 +52,7 @@ async def ws_timer(
         raise WebSocketException(code=4401, reason="User not found")
     room = user.email
     await manager.connect(ws, room)
-    logger.info(f"WS connected to room {room}")
+    logger.info("WS connected for user %s", user.id if user else "guest")
 
     try:
         while True:
@@ -80,7 +80,7 @@ async def ws_timer(
                 continue
 
             timer = msg.data.to_state()
-            logger.info(f"Received timer update from {room}: {timer}")
+            logger.debug("Received timer update from user %s", user.id if user else "guest")
 
             await persist_timer(repo, user, timer)
             await manager.broadcast(room, "timer_updated", timer)
