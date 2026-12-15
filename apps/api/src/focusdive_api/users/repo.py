@@ -6,9 +6,12 @@ from typing import Protocol
 from focusdive_api.timer.models import normalize_timer, now_ms
 
 from .mongoengine import User as MongoUser
-from .utils_crypto import encrypt_token
+from .utils_crypto import InvalidToken, encrypt_token
 
 logger = logging.getLogger(__name__)
+
+# User ids already warned about an undecryptable Slack token in this process.
+_undecryptable_token_users: set[str] = set()
 
 DEFAULT_PREFERENCES = {
     "focus_beep_enabled": True,
@@ -83,7 +86,23 @@ class MongoUserRepo:
 
     def _build_slack_integration(self, doc: MongoUser) -> SlackIntegration:
         raw_integrations = getattr(doc, "integrations", {}) or {}
-        slack_token = doc.slack_token or ""
+        try:
+            slack_token = doc.slack_token or ""
+        except InvalidToken:
+            # The stored token was encrypted with a key we no longer have (for
+            # example, the JWT secret was rotated before a dedicated encryption
+            # key was configured). Treat Slack as disconnected instead of
+            # failing every request; reconnecting re-encrypts with the current key.
+            # get_user runs on every request: warn once per user per process.
+            user_id = str(doc.id)
+            level = logging.DEBUG if user_id in _undecryptable_token_users else logging.WARNING
+            _undecryptable_token_users.add(user_id)
+            logger.log(
+                level,
+                "Could not decrypt Slack token for user %s; treating Slack as disconnected",
+                user_id,
+            )
+            slack_token = ""
 
         return SlackIntegration(
             slack_token=slack_token,
@@ -119,8 +138,8 @@ class MongoUserRepo:
     async def get_user(self, subject: str) -> User | None:
         try:
             doc = MongoUser.objects.get(email=subject)
-            logger.info(
-                f"Found user in DB: {doc.email} (beta: {getattr(doc, 'is_beta_user', False)})"
+            logger.debug(
+                "Found user in DB: %s (beta: %s)", doc.id, getattr(doc, "is_beta_user", False)
             )
         except MongoUser.DoesNotExist:
             return None
