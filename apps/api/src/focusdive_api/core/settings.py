@@ -1,4 +1,5 @@
-from pydantic import SecretStr
+from cryptography.fernet import Fernet
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +16,14 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_access_exp_minutes: int = 15
     jwt_refresh_exp_days: int = 15
+
+    # Comma-separated Fernet keys for third-party tokens at rest (the first one
+    # encrypts, all of them decrypt). Generate one with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    token_encryption_keys: SecretStr | None = None
+    # Also try the legacy key derived from jwt_secret when decrypting. Turn off
+    # once every stored token has been re-encrypted with a dedicated key.
+    token_encryption_legacy_fallback: bool = True
 
     mongo_uri: str
     mongo_db: str
@@ -42,6 +51,42 @@ class Settings(BaseSettings):
     verify_failure_window_seconds: int = 3600
 
     sentry_dsn: str | None = None
+    sentry_traces_sample_rate: float = 0.1
+    sentry_profile_session_sample_rate: float = 0.0
+
+    @field_validator("token_encryption_keys")
+    @classmethod
+    def _validate_token_encryption_keys(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        for key in _split_keys(value.get_secret_value()):
+            try:
+                Fernet(key)
+            except ValueError as e:
+                raise ValueError(
+                    "token_encryption_keys must be comma-separated Fernet keys "
+                    "(32 url-safe base64-encoded bytes)"
+                ) from e
+        return value
+
+    @model_validator(mode="after")
+    def _require_keys_without_legacy_fallback(self) -> Settings:
+        # With no dedicated key the legacy key is the only one, so turning the
+        # fallback off would silently do nothing.
+        if not self.token_encryption_legacy_fallback and not self.token_encryption_key_list():
+            raise ValueError(
+                "token_encryption_legacy_fallback=false requires token_encryption_keys"
+            )
+        return self
+
+    def token_encryption_key_list(self) -> list[str]:
+        if self.token_encryption_keys is None:
+            return []
+        return _split_keys(self.token_encryption_keys.get_secret_value())
+
+
+def _split_keys(raw: str) -> list[str]:
+    return [key.strip() for key in raw.split(",") if key.strip()]
 
 
 settings = Settings()  # type: ignore[call-arg]
