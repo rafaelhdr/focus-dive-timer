@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, field_validator, model_validator
@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FOCUSDIVE_", env_file=".env")
 
     debug: bool = False
+    # "auto": JSON lines in production, text when debug is on.
+    log_format: Literal["auto", "text", "json"] = "auto"
 
     slack_client_id: str
     slack_client_secret: SecretStr
