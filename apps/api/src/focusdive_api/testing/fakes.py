@@ -1,3 +1,5 @@
+import asyncio
+import fnmatch
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,8 +21,53 @@ class TokenPair:
     refresh_token: str
 
 
+class FakePubSub:
+    """The subset of ``redis.asyncio.client.PubSub`` the timer fan-out uses."""
+
+    def __init__(self, redis: FakeRedis) -> None:
+        self._redis = redis
+        self.patterns: list[str] = []
+        self.queue: asyncio.Queue[dict | Exception] | None = None
+        self.closed = False
+
+    async def psubscribe(self, pattern: str) -> None:
+        if self._redis.subscribe_failures > 0:
+            self._redis.subscribe_failures -= 1
+            raise ConnectionError("fake: redis down")
+        self.queue = asyncio.Queue()
+        self._redis.subscribe_attempts += 1
+        if not self._redis.confirm_subscribes:
+            return  # Like a reply that never arrives: no confirmation, no messages.
+        self.patterns.append(pattern)
+        self._redis.pubsubs.append(self)
+        self.push({"type": "psubscribe", "pattern": None, "channel": pattern, "data": 1})
+
+    async def listen(self):
+        assert self.queue is not None
+        while True:
+            item = await self.queue.get()
+            if isinstance(item, Exception):
+                raise item
+            yield item
+
+    async def aclose(self) -> None:
+        self.closed = True
+        if self in self._redis.pubsubs:
+            self._redis.pubsubs.remove(self)
+
+    def push(self, item: dict | Exception) -> None:
+        assert self.queue is not None
+        self.queue.put_nowait(item)
+
+
 class FakeRedis:
     def __init__(self) -> None:
+        self.pubsubs: list[FakePubSub] = []
+        self.published: list[tuple[str, str]] = []
+        self.subscribe_failures = 0  # psubscribe raises ConnectionError this many times
+        self.publish_error: Exception | None = None
+        self.subscribe_attempts = 0
+        self.confirm_subscribes = True  # False: Redis never acknowledges PSUBSCRIBE
         self.data: dict[str, str] = {}
         self.expirations: dict[str, int] = {}
         self._attempts: dict[str, int] = {}
@@ -61,6 +108,22 @@ class FakeRedis:
     async def expire(self, key, ttl):
         self.expirations[key] = ttl
         return True
+
+    def pubsub(self) -> FakePubSub:
+        return FakePubSub(self)
+
+    async def publish(self, channel: str, message: str) -> int:
+        if self.publish_error is not None:
+            raise self.publish_error
+        self.published.append((channel, message))
+        receivers = [
+            ps for ps in self.pubsubs if any(fnmatch.fnmatchcase(channel, p) for p in ps.patterns)
+        ]
+        for ps in receivers:
+            ps.push(
+                {"type": "pmessage", "pattern": ps.patterns[0], "channel": channel, "data": message}
+            )
+        return len(receivers)
 
 
 class FakeMailer(Mailer):
