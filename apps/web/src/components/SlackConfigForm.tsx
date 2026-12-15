@@ -116,7 +116,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
       <div className="space-y-6">
         {/* Enable/Disable Slack Integration */}
         <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
+          <div className="[&>*+*]:mt-0.5">
             <Label htmlFor="slack-enable" className="text-base">
               Enable Slack Integration
             </Label>
@@ -139,7 +139,7 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
     <div className="space-y-6">
       {/* Enable/Disable Slack Integration */}
       <div className="flex items-center justify-between">
-        <div className="space-y-0.5">
+        <div className="[&>*+*]:mt-0.5">
           <Label htmlFor="slack-enable" className="text-base">
             Enable Slack Integration
           </Label>
@@ -246,7 +246,6 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
       <Button
         onClick={handleSave}
         disabled={!isAuthenticated || !isConnected || updateSlackPreferencesMutation.isPending}
-        className="mt-4"
         type="button"
       >
         {updateSlackPreferencesMutation.isPending ? "Saving..." : "Save Slack Preferences"}

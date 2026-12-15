@@ -100,7 +100,7 @@ export function useTimerElapsedDetector() {
     const id = window.setTimeout(() => finish({expectedMode}), delay);
 
     return () => window.clearTimeout(id);
-  }, [isRunning, endsAt, finish]);
+  }, [isRunning, endsAt, expectedMode, finish]);
 }
 
 export function useTimerFinished(opts: TimerFinishedOptions) {

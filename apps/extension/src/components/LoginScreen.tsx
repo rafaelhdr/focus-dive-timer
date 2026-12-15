@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner";
 import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
+import { rateLimitMessage, useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
 import {
   clearLoginFlow,
   setLoginEmail,
@@ -50,8 +50,10 @@ export const LoginScreen = () => {
         setLoginEmail(email),
       ]);
       setStep("token");
-    } catch (_) {
-      toast.error("Error", { description: "Failed to send verification token. Please try again." });
+    } catch (e) {
+      toast.error("Error", {
+        description: rateLimitMessage(e) ?? "Failed to send verification token. Please try again.",
+      });
     }
   };
 
@@ -67,8 +69,8 @@ export const LoginScreen = () => {
       });
       await setLoginStep("email");
       setStep(null);
-    } catch (_) {
-      toast.error("Error", { description: "Invalid token. Please try again." });
+    } catch (e) {
+      toast.error("Error", { description: rateLimitMessage(e) ?? "Invalid token. Please try again." });
     }
   };
 
@@ -104,7 +106,7 @@ export const LoginScreen = () => {
 
         <CardContent>
           {step === "email" ? <form onSubmit={handleEmailSubmit} className="space-y-4">
-              <div className="space-y-2">
+              <div className="[&>*+*]:mt-2">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="your@email.com" required disabled={isLoading} />
               </div>
@@ -116,7 +118,7 @@ export const LoginScreen = () => {
                   </> : "Send Verification Token"}
               </Button>
             </form> : <form onSubmit={handleTokenSubmit} className="space-y-4">
-              <div className="space-y-2">
+              <div className="[&>*+*]:mt-2">
                 <Label htmlFor="token">Verification Token</Label>
                 <Input id="token" type="text" value={token} onChange={e => setToken(e.target.value)} placeholder="Enter token from email" required disabled={isLoading} />
               </div>
