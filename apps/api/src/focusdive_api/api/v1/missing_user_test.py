@@ -48,6 +48,25 @@ def test_ws_missing_user_is_closed_with_4401(ctx) -> None:
     assert exc.value.code == 4401
 
 
+def test_refresh_token_for_missing_user_returns_401(ctx) -> None:
+    ctx.user_repo.exists = False
+    token = ctx.tokens.create_refresh_token(user_id="deleted@focusdive.app")
+
+    res = ctx.client.post("/v1/users/refresh-token", headers={"Authorization": f"Bearer {token}"})
+
+    assert res.status_code == 401
+    assert "access_token" not in res.json()
+
+
+def test_refresh_token_for_existing_user_still_works(ctx) -> None:
+    token = ctx.tokens.create_refresh_token(user_id="user_123")
+
+    res = ctx.client.post("/v1/users/refresh-token", headers={"Authorization": f"Bearer {token}"})
+
+    assert res.status_code == 200
+    assert res.json()["access_token"]
+
+
 def test_preferences_update_is_visible_on_next_read(ctx) -> None:
     headers = {"Authorization": f"Bearer {ctx.tokens.create_access_token(user_id='user_123')}"}
     new_prefs = {**DEFAULT_PREFERENCES, "focus_beep_volume": 30}
