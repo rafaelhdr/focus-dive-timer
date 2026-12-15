@@ -18,7 +18,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   focusBeepVolume: 100,
 };
 
-async function fetchPreferencesLocal(): Promise<Preferences> {
+export async function fetchPreferencesLocal(): Promise<Preferences> {
   const stored = await getJSON<Partial<Preferences>>(
     PREFERENCES_STORAGE_KEY
   );
@@ -29,7 +29,7 @@ async function fetchPreferencesLocal(): Promise<Preferences> {
   };
 }
 
-async function updatePreferencesLocal(patch: Partial<Preferences>): Promise<Preferences> {
+export async function updatePreferencesLocal(patch: Partial<Preferences>): Promise<Preferences> {
   const current = await fetchPreferencesLocal();
   const next = { ...current, ...patch } as Preferences;
   await setJSON(PREFERENCES_STORAGE_KEY, next);
