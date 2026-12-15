@@ -94,7 +94,7 @@ def test_invalid_key_is_rejected_at_startup():
 def test_undecryptable_slack_token_is_treated_as_disconnected(configure):
     configure(keys=None, jwt_secret="jwt-a")
     doc = MongoUser(email="a@focusdive.app", integrations={"slack_dnd_text": "Deep work"})
-    doc.slack_token = SLACK_TOKEN
+    doc._slack_token = encrypt_token(SLACK_TOKEN)
 
     # The JWT secret is rotated and no dedicated key was ever configured.
     configure(keys=None, jwt_secret="jwt-b")
@@ -108,7 +108,7 @@ def test_undecryptable_slack_token_is_treated_as_disconnected(configure):
 def test_undecryptable_token_warns_once_per_user(configure, caplog):
     configure(keys=None, jwt_secret="jwt-a")
     doc = MongoUser(id=ObjectId(), email="b@focusdive.app")
-    doc.slack_token = SLACK_TOKEN
+    doc._slack_token = encrypt_token(SLACK_TOKEN)
     configure(keys=None, jwt_secret="jwt-b")
     repo = MongoUserRepo()
 

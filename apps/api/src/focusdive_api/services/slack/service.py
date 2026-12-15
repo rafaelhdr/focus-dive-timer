@@ -4,7 +4,7 @@ from typing import Protocol
 import httpx
 from fastapi import Depends
 
-from focusdive_api.core.http import shared_http_client
+from focusdive_api.core.http import get_http_client
 from focusdive_api.core.settings import settings
 from focusdive_api.users.repo import User
 
@@ -15,12 +15,6 @@ logger = logging.getLogger(__name__)
 
 
 class SlackServiceProtocol(Protocol):
-    def __init__(
-        self,
-        slack_client: SlackClientProtocol,
-        http_client: httpx.AsyncClient,
-    ) -> None: ...
-
     async def exchange_code_for_token(self, code: str) -> SlackOAuthAccessResponse: ...
     async def get_is_connected(self, user: User | None) -> bool: ...
     async def get_is_enabled(self, user: User) -> bool: ...
@@ -136,7 +130,7 @@ def build_slack_service(
 ) -> SlackServiceProtocol:
     return SlackService(
         slack_client=slack_client,
-        http_client=shared_http_client,
+        http_client=get_http_client(),
     )
 
 

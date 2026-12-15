@@ -8,6 +8,9 @@ def connect_mongo() -> None:
         db=settings.mongo_db,
         host=settings.mongo_uri,
         alias="default",
+        # PyMongo's recommended encoding; silences mongoengine's deprecation warning.
+        # The app stores no UUIDs, so existing documents are unaffected.
+        uuidRepresentation="standard",
     )
 
 

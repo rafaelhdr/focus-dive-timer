@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from focusdive_api.api.v1.router import router as v1_router
+from focusdive_api.core.http import close_http_client
 from focusdive_api.core.logging_scrub import install_log_scrubber
 from focusdive_api.core.mongo import connect_mongo, disconnect_mongo
 from focusdive_api.core.sentry_setup import init_sentry
@@ -25,8 +26,13 @@ async def lifespan(app: FastAPI):
     # uvicorn/fastapi-cli set up their handlers after import; cover them too.
     install_log_scrubber()
     connect_mongo()
-    yield
-    disconnect_mongo()
+    try:
+        yield
+    finally:
+        try:
+            disconnect_mongo()
+        finally:
+            await close_http_client()
 
 
 def create_app() -> FastAPI:
