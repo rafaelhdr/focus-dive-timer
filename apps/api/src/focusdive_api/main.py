@@ -1,43 +1,30 @@
 import logging
 from contextlib import asynccontextmanager
 
-import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sentry_sdk.integrations.logging import LoggingIntegration
 
 from focusdive_api.api.v1.router import router as v1_router
 from focusdive_api.core.health import router as health_router
+from focusdive_api.core.logging_scrub import install_log_scrubber
 from focusdive_api.core.mongo import connect_mongo, disconnect_mongo
+from focusdive_api.core.sentry_setup import init_sentry
 from focusdive_api.core.settings import settings
 from focusdive_api.ws.router import router as ws_router
 
 if settings.sentry_dsn:
-
-    def _traces_sampler(ctx: dict) -> float:
-        if ctx.get("transaction_context", {}).get("name") == "GET /health":
-            return 0
-        return 1.0
-
-    sentry_sdk.init(
+    init_sentry(
         dsn=settings.sentry_dsn,
         environment="development" if settings.debug else "production",
-        traces_sampler=_traces_sampler,
-        profile_session_sample_rate=1.0,
-        profile_lifecycle="trace",
-        integrations=[
-            LoggingIntegration(level=logging.INFO),
-        ],
+        traces_sample_rate=settings.sentry_traces_sample_rate,
+        profile_session_sample_rate=settings.sentry_profile_session_sample_rate,
     )
-
-origins = [
-    "https://focusdive.app",
-    "http://localhost:8080",
-]
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # uvicorn/fastapi-cli set up their handlers after import; cover them too.
+    install_log_scrubber()
     connect_mongo()
     yield
     disconnect_mongo()
@@ -48,6 +35,7 @@ def create_app() -> FastAPI:
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
+    install_log_scrubber()
     app = FastAPI(
         title="FocusDive API",
         lifespan=lifespan,
@@ -58,11 +46,14 @@ def create_app() -> FastAPI:
     app.include_router(ws_router)
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"^(chrome-extension|moz-extension)://[a-z0-9-]+$",
-        allow_origins=origins,
-        allow_credentials=True,
+        allow_origin_regex=settings.cors_origin_regex,
+        allow_origins=settings.cors_origins,
+        # Auth is a bearer header, not cookies, so no credentialed CORS.
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Let the web app and extension read the 429 back-off.
+        expose_headers=["Retry-After"],
     )
 
     @app.get("/health")
