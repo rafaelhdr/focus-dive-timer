@@ -4,9 +4,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Mail, ShieldCheck } from "lucide-react";
+import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
+import { rateLimitMessage, useRequestLoginToken, useVerifyLoginToken } from "@focusdive/auth";
 import {
   clearLoginFlow,
   setLoginEmail,
@@ -53,10 +53,11 @@ export const LoginScreen = () => {
         setLoginEmail(email),
       ]);
       setStep("token");
-    } catch (_) {
+    } catch (e) {
       toast({
         title: "Error",
-        description: "Failed to send verification token. Please try again.",
+        description:
+          rateLimitMessage(e) ?? "Failed to send verification token. Please try again.",
         variant: "destructive"
       });
     }
@@ -74,10 +75,10 @@ export const LoginScreen = () => {
       });
       await setLoginStep("email");
       setStep("email");
-    } catch (_) {
+    } catch (e) {
       toast({
         title: "Error",
-        description: "Invalid token. Please try again.",
+        description: rateLimitMessage(e) ?? "Invalid token. Please try again.",
         variant: "destructive"
       });
     }
@@ -115,26 +116,26 @@ export const LoginScreen = () => {
 
         <CardContent>
           {step === "email" ? <form onSubmit={handleEmailSubmit} className="space-y-4">
-              <div className="space-y-2">
+              <div className="[&>*+*]:mt-2">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="your@email.com" required disabled={isLoading} />
               </div>
               
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
                     Sending token...
                   </> : "Send Verification Token"}
               </Button>
             </form> : <form onSubmit={handleTokenSubmit} className="space-y-4">
-              <div className="space-y-2">
+              <div className="[&>*+*]:mt-2">
                 <Label htmlFor="token">Verification Token</Label>
                 <Input id="token" type="text" value={token} onChange={e => setToken(e.target.value)} placeholder="Enter token from email" required disabled={isLoading} />
               </div>
               
               <Button type="submit" className="w-full" disabled={isLoading}>
                 {isLoading ? <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <LoaderCircle className="w-4 h-4 animate-spin" />
                     Verifying...
                   </> : "Verify & Sign In"}
               </Button>

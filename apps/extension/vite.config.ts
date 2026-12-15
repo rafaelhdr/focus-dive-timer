@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 // https://vitejs.dev/config/
 export default defineConfig(() => {
@@ -12,20 +13,21 @@ export default defineConfig(() => {
     },
     plugins: [
       react(),
+      tailwindcss(),
     ].filter(Boolean),
     resolve: {
       alias: {
-        "@": path.resolve(__dirname, "./src"),
+        "@": path.resolve(import.meta.dirname, "./src"),
       },
     },
     build: isExtension ? {
       // Extension-specific build configuration
       outDir: 'dist',
-      rollupOptions: {
+      rolldownOptions: {
         input: {
-          main: path.resolve(__dirname, 'index.html'),
-          offscreen: path.resolve(__dirname, "offscreen.html"),
-          background: path.resolve(__dirname, "src/background/index.ts"),
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          offscreen: path.resolve(import.meta.dirname, "offscreen.html"),
+          background: path.resolve(import.meta.dirname, "src/background/index.ts"),
         },
         output: {
           entryFileNames: (chunk) =>

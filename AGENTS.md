@@ -41,6 +41,13 @@ pnpm test              # All packages recursively
 pnpm openapi:generate && pnpm openapi:convert
 ```
 
+### TypeScript setup (two versions on purpose)
+
+- `typescript7` (`npm:typescript@^7`) provides the `tsc` binary. TypeScript 7 is the native compiler, and `pnpm typecheck`, `tsc -b` and the config package's declaration emit all run on it.
+- `typescript` (`npm:@typescript/typescript6@^6`, in the root and `packages/api-client`) provides only the classic TS 6 JS API (`require("typescript")`) and a `tsc6` bin. typescript-eslint (peer `<6.1.0`) and openapi-typescript need it, because TS 7 no longer ships that API.
+- **Do not change `typescript` to `^7`**: lint and `openapi:convert` break. Bump `typescript7` freely within 7.x. Bump the `typescript` alias only within 6.x, and only up to the range typescript-eslint supports. After bumping either one, run `pnpm lint`, `pnpm typecheck` and `pnpm openapi:convert` (expect no diff).
+- Collapse the two back to a single `typescript@^7` only once typescript-eslint and openapi-typescript support TS 7 without the 6.x API. Editors using "workspace version" load TS 6 from `node_modules/typescript`.
+
 ### Docker Compose (local development)
 
 ```bash
