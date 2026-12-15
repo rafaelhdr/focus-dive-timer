@@ -10,6 +10,16 @@ logger = logging.getLogger(__name__)
 SLACK_API_BASE_URL = "https://slack.com/api"
 
 
+def _describe(response: httpx.Response) -> str:
+    """Summarise a Slack response for logs without echoing its body."""
+    try:
+        body = response.json()
+        error = body.get("error") if isinstance(body, dict) else None
+    except ValueError:
+        error = None
+    return f"status={response.status_code} error={error}"
+
+
 class SlackClientProtocol(Protocol):
     async def dnd_start(
         self,
@@ -36,7 +46,9 @@ class SlackClient:
     ) -> bool:
         if settings.debug:
             logger.info(
-                f"No real Slack API calls will be made in debug mode. This is a no-op for testing purposes. Called with user_reference: {user_reference}, duration_minutes: {duration_minutes}, user_token: ({bool(user_token)} forced bool), dnd_text: {dnd_text}, dnd_emoji: {dnd_emoji}"
+                "Debug mode: skipping Slack dnd_start for user %s (%s min)",
+                user_reference,
+                duration_minutes,
             )
             return True
         headers = {
@@ -45,7 +57,6 @@ class SlackClient:
         }
 
         async with httpx.AsyncClient() as client:
-            logger.info(dnd_emoji)
             response_profile_set = await client.post(
                 f"{SLACK_API_BASE_URL}/users.profile.set",
                 headers=headers,
@@ -66,7 +77,10 @@ class SlackClient:
 
             if not response_profile_set.is_success or not response_dnd_start.is_success:
                 logger.warning(
-                    f"Failed to start DND for user {user_reference}. Response profile set: {response_profile_set.text}, Response DND start: {response_dnd_start.text}"
+                    "Failed to start DND for user %s. profile.set: %s, dnd.setSnooze: %s",
+                    user_reference,
+                    _describe(response_profile_set),
+                    _describe(response_dnd_start),
                 )
                 return False
 
@@ -106,7 +120,10 @@ class SlackClient:
 
             if not response_profile_set.is_success or not response_dnd_end.is_success:
                 logger.warning(
-                    f"Failed to end DND for user {user_reference}. Response profile set: {response_profile_set.text}, Response DND end: {response_dnd_end.text}"
+                    "Failed to end DND for user %s. profile.set: %s, dnd.endDnd: %s",
+                    user_reference,
+                    _describe(response_profile_set),
+                    _describe(response_dnd_end),
                 )
                 return False
         return True
