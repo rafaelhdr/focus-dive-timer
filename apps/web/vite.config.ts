@@ -1,12 +1,18 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
+
+// Source maps are only uploaded when a Sentry token is present. Delete them after
+// an upload; without one, keep them (the Docker image strips them, nginx 404s them).
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN;
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode: _mode }) => ({
   build: {
-    sourcemap: true, // Source map generation must be turned on
+    // Generate maps for Sentry, but don't reference them from the bundles.
+    sourcemap: "hidden",
   },
   server: {
     host: "::",
@@ -15,10 +21,14 @@ export default defineConfig(({ mode: _mode }) => ({
   },
   plugins: [
     react(),
+    tailwindcss(),
     sentryVitePlugin({
-      authToken: process.env.SENTRY_AUTH_TOKEN,
+      authToken: sentryAuthToken,
       org: "focus-dive",
       project: "javascript-react",
+      sourcemaps: {
+        filesToDeleteAfterUpload: sentryAuthToken ? ["./dist/**/*.map"] : [],
+      },
     }),
   ].filter(Boolean),
   test: {

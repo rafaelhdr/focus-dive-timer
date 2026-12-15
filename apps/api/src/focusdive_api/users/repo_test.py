@@ -242,3 +242,36 @@ class TestTimerVersioning:
 
         assert updated is not None
         assert updated.timer["version"] == 8  # applied on top of the other write
+
+    def test_write_without_base_version_never_conflicts_under_contention(
+        self, stub_objects, monkeypatch
+    ) -> None:
+        # Old clients send no base_version and expect last-write-wins, never a 409.
+        real_update = stub_objects.update
+        version = [10]
+
+        def always_racing_update(**changes) -> int:
+            if "timer__version__in" in stub_objects._filter:
+                version[0] += 1  # another device wins every compare-and-set
+                stub_objects.docs[0].timer = {**CAMEL_TIMER, "version": version[0]}
+            return real_update(**changes)
+
+        monkeypatch.setattr(stub_objects, "update", always_racing_update)
+
+        updated = _write(MongoUserRepo(), base_version=None)
+
+        assert updated is not None
+        assert updated.timer["mode"] == CAMEL_TIMER["mode"]
+        assert updated.timer["version"] == version[0] + 1
+
+    def test_invalid_stored_timer_keeps_its_version_so_writes_can_succeed(
+        self, stub_objects
+    ) -> None:
+        stub_objects.docs[0].timer = {"mode": "nap", "version": 4}
+        user = asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
+        assert user is not None and user.timer["version"] == 4
+
+        updated = _write(MongoUserRepo(), base_version=4)
+
+        assert updated is not None
+        assert updated.timer["version"] == 5

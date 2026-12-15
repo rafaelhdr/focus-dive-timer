@@ -87,4 +87,9 @@ def normalize_timer(raw: Any, *, owner: str = "") -> TimerState:
             sorted(raw) if isinstance(raw, dict) else type(raw).__name__,
             [f"{'.'.join(map(str, e['loc'])) or '<root>'}: {e['type']}" for e in exc.errors()],
         )
-        return default_timer()
+        fallback = default_timer()
+        # Keep the stored version: reading it as 0 would make every CAS write conflict.
+        version = raw.get("version") if isinstance(raw, dict) else None
+        if isinstance(version, int) and not isinstance(version, bool) and version >= 0:
+            fallback["version"] = version
+        return fallback

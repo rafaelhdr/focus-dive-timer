@@ -2,6 +2,7 @@ import logging
 import time
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from focusdive_api.testing.fakes import without_clock
 from focusdive_api.ws import timer as ws_timer
@@ -42,6 +43,17 @@ class TestTimerWebSocket:
 
         assert without_clock(msg) == {"event": "timer_state", "data": sentinel}
 
+    def test_ws_rejects_refresh_token(self, ctx) -> None:
+        token = ctx.tokens.create_refresh_token(user_id="user_123")
+
+        with (
+            pytest.raises(WebSocketDisconnect) as exc,
+            ctx.client.websocket_connect(f"/ws/timer?token={token}"),
+        ):
+            pass
+
+        assert exc.value.code == 4401
+
     def test_valid_update_is_broadcast_to_a_second_client(self, ctx, triggers) -> None:
         with (
             ctx.client.websocket_connect(_url(ctx)) as sender,
@@ -64,6 +76,15 @@ class TestTimerWebSocket:
 
         # Not the timer loaded at connect time (A16): that would revert the running timer.
         assert without_clock(state) == {"event": "timer_state", "data": {**STORED, "version": 1}}
+
+    def test_get_timer_for_deleted_user_closes_with_4401(self, ctx) -> None:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ctx.user_repo.exists = False
+            ws.send_json({"event": "get_timer"})
+            closed = ws.receive()
+
+        assert closed["type"] == "websocket.close"
+        assert closed["code"] == 4401
 
     def test_ping_gets_pong_without_logging(self, ctx, caplog) -> None:
         caplog.set_level(logging.DEBUG, logger=ws_timer.logger.name)
