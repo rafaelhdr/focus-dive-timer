@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from redis.asyncio import Redis
 
-from focusdive_api.core.jwt import TokenService, get_token_service
+from focusdive_api.core.jwt import TokenService, TokenType, get_token_service
 from focusdive_api.core.redis import get_redis
 from focusdive_api.core.settings import settings
 from focusdive_api.core.ws_ticket import consume_ticket
@@ -17,14 +17,9 @@ bearer = HTTPBearer(auto_error=True)
 WS_UNAUTHORIZED = 4401
 
 
-async def get_current_subject(
-    creds: HTTPAuthorizationCredentials = Depends(bearer),
-    tokens: TokenService = Depends(get_token_service),
-) -> str:
-    token = creds.credentials
-
+def _subject_from(tokens: TokenService, token: str, expected_type: TokenType) -> str:
     try:
-        payload = tokens.decode_token(token)
+        payload = tokens.decode_token(token, expected_type=expected_type)
     except JWTError:
         raise HTTPException(status_code=401, detail="Invalid token") from None
 
@@ -33,6 +28,22 @@ async def get_current_subject(
         raise HTTPException(status_code=401, detail="Invalid token")
 
     return str(subject)
+
+
+async def get_current_subject(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+    tokens: TokenService = Depends(get_token_service),
+) -> str:
+    """Subject of a valid **access** token. Refresh tokens are rejected."""
+    return _subject_from(tokens, creds.credentials, "access")
+
+
+async def get_refresh_subject(
+    creds: HTTPAuthorizationCredentials = Depends(bearer),
+    tokens: TokenService = Depends(get_token_service),
+) -> str:
+    """Subject of a valid **refresh** token. Only for ``/refresh-token``."""
+    return _subject_from(tokens, creds.credentials, "refresh")
 
 
 def _ws_unauthorized(reason: str) -> WebSocketException:
@@ -72,8 +83,8 @@ async def get_current_subject_ws(
         raise _ws_unauthorized("Missing credentials")
 
     try:
-        payload = tokens.decode_token(token)
-    except Exception:
+        payload = tokens.decode_token(token, expected_type="access")
+    except JWTError:
         raise _ws_unauthorized("Invalid token") from None
     subject = payload.get("sub")
     if not subject:
