@@ -40,6 +40,10 @@ class FakeRedis:
     async def get(self, key: str) -> str | None:
         return self.data.get(key)
 
+    async def getdel(self, key: str) -> str | None:
+        self.expirations.pop(key, None)
+        return self.data.pop(key, None)
+
     async def delete(self, *keys: str) -> int:
         deleted = 0
         for key in keys:

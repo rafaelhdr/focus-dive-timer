@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     slack_client_secret: SecretStr
     slack_redirect_uri: str
 
+    ws_ticket_ttl_seconds: int = 30
+    # Deprecated: accept the access token in the WebSocket URL (`?token=`) so clients
+    # released before WS tickets keep working. Turn off once they have updated (A5).
+    ws_allow_token_query: bool = True
+
     jwt_secret: SecretStr
     jwt_algorithm: str = "HS256"
     jwt_access_exp_minutes: int = 15
