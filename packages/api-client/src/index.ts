@@ -12,10 +12,8 @@ const authFetch: CustomFetch = async (request) => {
   const headers = new Headers(request.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const nextRequest = new Request(request, {
-    headers,
-    credentials: "include",
-  });
+  // Auth is the bearer header; no cookies, so no credentialed CORS.
+  const nextRequest = new Request(request, { headers });
 
   return fetch(nextRequest);
 };
