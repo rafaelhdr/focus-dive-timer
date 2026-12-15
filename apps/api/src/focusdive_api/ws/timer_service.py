@@ -10,7 +10,7 @@ from focusdive_api.services.slack.service import (
 )
 from focusdive_api.timer.models import default_timer
 from focusdive_api.timer.schemas import TimerMode, TimerState
-from focusdive_api.users.repo import User, UserRepo
+from focusdive_api.users.repo import User
 
 slack_client = get_slack_client()
 slack_service = build_slack_service(slack_client)
@@ -22,11 +22,6 @@ async def load_timer(user: User | None) -> TimerState:
     if user:
         return user.timer or default_timer()
     return default_timer()
-
-
-async def persist_timer(repo: UserRepo, user: User | None, timer: TimerState) -> None:
-    if user:
-        await repo.update_timer(user, timer)
 
 
 async def on_trigger(

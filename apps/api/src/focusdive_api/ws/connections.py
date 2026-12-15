@@ -5,6 +5,8 @@ from typing import Any
 from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
+from focusdive_api.timer.models import now_ms
+
 logger = logging.getLogger(__name__)
 
 
@@ -28,7 +30,7 @@ class TimerConnections:
                 self._by_room.pop(room, None)
 
     async def broadcast(self, room: str, event: str, payload: Any) -> None:
-        msg = {"event": event, "data": payload}
+        msg = {"event": event, "data": payload, "serverNow": now_ms()}
         async with self._lock:
             conns = list(self._by_room.get(room, set()))
         dead: list[WebSocket] = []

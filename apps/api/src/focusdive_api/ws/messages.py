@@ -10,7 +10,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from focusdive_api.timer.models import Timer
+from focusdive_api.timer.models import TimerWrite
 
 
 class PingMessage(BaseModel):
@@ -32,7 +32,7 @@ class TimerDataMessage(BaseModel):
 
     event: Literal["timer_data"]
     # Required: a missing or empty ``data`` is rejected, never read as "reset the timer".
-    data: Timer
+    data: TimerWrite
 
 
 AnyClientMessage = PingMessage | GetTimerMessage | TimerDataMessage

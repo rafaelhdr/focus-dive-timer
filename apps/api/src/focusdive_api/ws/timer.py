@@ -6,11 +6,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, WebSocketException
 
 from focusdive_api.core.auth import get_current_subject_ws
+from focusdive_api.timer.models import now_ms
 from focusdive_api.users.repo import UserRepo, get_user_repo
 
 from .connections import manager
 from .messages import GetTimerMessage, InvalidMessageError, PingMessage, parse_client_message
-from .timer_service import load_timer, on_trigger, persist_timer
+from .timer_service import load_timer, on_trigger
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -30,6 +31,11 @@ def _spawn(coro: Coroutine[Any, Any, Any], *, name: str) -> None:
     task = asyncio.create_task(coro, name=name)
     _background_tasks.add(task)
     task.add_done_callback(_log_task_result)
+
+
+async def _send(ws: WebSocket, event: str, data: Any) -> None:
+    # Every server message carries the server clock so clients can correct for skew (A15).
+    await ws.send_json({"event": event, "data": data, "serverNow": now_ms()})
 
 
 async def _receive_text_or_none(ws: WebSocket) -> str | None:
@@ -61,12 +67,12 @@ async def ws_timer(
             except InvalidMessageError as exc:
                 # Bad input from one client must not drop its connection.
                 logger.info("Rejected WS message: %s", exc.code)
-                await ws.send_json({"event": "error", "data": {"message": exc.code}})
+                await _send(ws, "error", {"message": exc.code})
                 continue
 
             if isinstance(msg, PingMessage):
                 # Heartbeat: answer without logging (it arrives every few seconds).
-                await ws.send_json({"event": "pong"})
+                await ws.send_json({"event": "pong", "serverNow": now_ms()})
                 continue
 
             if isinstance(msg, GetTimerMessage):
@@ -76,13 +82,20 @@ async def ws_timer(
                     # Deleted mid-connection: end the session as on connect (4401).
                     await ws.close(code=4401, reason="User not found")
                     return
-                await ws.send_json({"event": "timer_state", "data": await load_timer(fresh_user)})
+                await _send(ws, "timer_state", await load_timer(fresh_user))
                 continue
 
-            timer = msg.data.to_state()
             logger.debug("Received timer update from user %s", user.id if user else "guest")
+            updated = await repo.update_timer(
+                user, msg.data.to_state(), base_version=msg.data.base_version
+            )
+            if updated is None:
+                # Someone wrote since this client's baseVersion: send it the current state.
+                current = await load_timer(await repo.get_user(subject))
+                await _send(ws, "timer_conflict", current)
+                continue
 
-            await persist_timer(repo, user, timer)
+            timer = updated.timer
             await manager.broadcast(room, "timer_updated", timer)
 
             _spawn(
