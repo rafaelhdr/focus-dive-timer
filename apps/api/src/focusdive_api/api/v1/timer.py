@@ -23,7 +23,7 @@ async def update_timer(
     user = await repo.get_user(subject)
 
     if user is None:
-        logger.warning(f"User not found for subject: {subject}")
+        logger.warning("User not found for authenticated subject")
         raise HTTPException(status_code=404, detail="User not found")
 
     # Store and broadcast the canonical camelCase form that WS clients read (A11).
