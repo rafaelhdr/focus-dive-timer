@@ -180,7 +180,7 @@ async def slack_test(
                 message="dnd_text and dnd_emoji are required for testing focus mode",
             )
         await slack_service.start_focus(
-            user_reference=subject,
+            user_reference=user.id,
             duration_minutes=5,
             user_token=user.integrations.slack.slack_token,
             dnd_text=body.dnd_text,
@@ -188,7 +188,7 @@ async def slack_test(
         )
     elif body.action == "stop":
         await slack_service.stop_focus(
-            user_reference=subject,
+            user_reference=user.id,
             user_token=user.integrations.slack.slack_token,
         )
     return SlackTestOut(success=True)
