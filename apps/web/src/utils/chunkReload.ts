@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react";
 import { lazy, type ComponentType } from "react";
 
 // After a deploy the old hashed chunks are gone (nginx answers with
@@ -14,6 +15,16 @@ export class ChunkLoadError extends Error {
     super(`Failed to load app chunk: ${String(cause)}`);
     this.name = "ChunkLoadError";
   }
+}
+
+// Browser messages for a dynamic import that could not be fetched (404, network,
+// or a text/html MIME type): Chromium, Firefox, Safari, and Vite's CSS preload.
+// A module that throws while evaluating rejects with its own error instead.
+const CHUNK_LOAD_MESSAGE =
+  /dynamically imported module|Importing a module script failed|Unable to preload CSS/i;
+
+export function isChunkLoadFailure(err: unknown): boolean {
+  return err instanceof Error && CHUNK_LOAD_MESSAGE.test(err.message);
 }
 
 /** Reload the page unless we already did so recently. Returns true if reloading. */
@@ -34,13 +45,14 @@ export function reloadOnce(): boolean {
 
 /** Wire Vite's preload failure event (fired for missing chunk deps). */
 export function installPreloadErrorReload() {
+  // Vite also fires this when the imported module itself throws, so narrow it.
   window.addEventListener("vite:preloadError", (event) => {
-    if (reloadOnce()) event.preventDefault();
+    if (isChunkLoadFailure(event.payload) && reloadOnce()) event.preventDefault();
   });
 }
 
 /**
- * React.lazy that reloads once when the chunk fails to load. If the reload is
+ * React.lazy that reloads once when the chunk cannot be fetched. If the reload is
  * suppressed by the guard it throws a ChunkLoadError for <ChunkErrorBoundary>.
  */
 export function lazyWithReload<T extends ComponentType<object>>(
@@ -48,6 +60,9 @@ export function lazyWithReload<T extends ComponentType<object>>(
 ) {
   return lazy(() =>
     factory().catch((err: unknown) => {
+      // A real bug in the page module: let <SentryErrorBoundary> report it.
+      if (!isChunkLoadFailure(err)) throw err;
+      Sentry.captureException(err, { level: "warning", tags: { chunk_load: true } });
       // Keep suspending (old page stays up) while the reload happens.
       if (reloadOnce()) return new Promise<never>(() => {});
       throw new ChunkLoadError(err);
