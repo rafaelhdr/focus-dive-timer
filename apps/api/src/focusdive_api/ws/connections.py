@@ -3,6 +3,7 @@ import contextlib
 import json
 import logging
 import random
+import secrets
 from typing import Any
 
 from fastapi import WebSocket
@@ -23,6 +24,8 @@ OUTBOX_SIZE = 32
 class _Outbox:
     def __init__(self, ws: WebSocket) -> None:
         self.ws = ws
+        # Opaque id for task names and logs: the room is the user's email (PII).
+        self.id = secrets.token_hex(4)
         self.queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=OUTBOX_SIZE)
         self.writer: asyncio.Task | None = None
 
@@ -59,7 +62,9 @@ class TimerConnections:
     async def connect(self, ws: WebSocket, room: str) -> None:
         await ws.accept()
         outbox = _Outbox(ws)
-        outbox.writer = asyncio.create_task(self._write(room, outbox), name=f"ws-writer:{room}")
+        outbox.writer = asyncio.create_task(
+            self._write(room, outbox), name=f"ws-writer:{outbox.id}"
+        )
         async with self._lock:
             self._by_room.setdefault(room, {})[ws] = outbox
 
@@ -105,7 +110,7 @@ class TimerConnections:
             try:
                 outbox.queue.put_nowait(msg)
             except asyncio.QueueFull:
-                logger.warning("Dropping WS client in room that is too slow to keep up")
+                logger.warning("Dropping WS client %s: too slow to keep up", outbox.id)
                 await self._drop(room, outbox)
 
     async def _write(self, room: str, outbox: _Outbox) -> None:
@@ -119,7 +124,9 @@ class TimerConnections:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.info("Dropping WS client after failed send (%s)", type(exc).__name__)
+                logger.info(
+                    "Dropping WS client %s after failed send (%s)", outbox.id, type(exc).__name__
+                )
                 await self._drop(room, outbox)
                 return
 
@@ -152,10 +159,13 @@ class TimerConnections:
         task, self._task = self._task, None
         self._redis = None
         self._subscribed = False
-        if task is not None:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        async with self._lock:
+            writers = [o.writer for room in self._by_room.values() for o in room.values()]
+        tasks = [t for t in (task, *writers, *self._closing) if t is not None]
+        for t in tasks:
+            t.cancel()
+        # Wait for them to finish; their CancelledErrors are expected and swallowed.
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _run_subscriber(self) -> None:
         delay = self._backoff_initial

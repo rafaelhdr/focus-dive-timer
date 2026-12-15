@@ -235,6 +235,22 @@ def test_client_that_falls_too_far_behind_is_dropped() -> None:
     asyncio.run(run())
 
 
+def test_writer_tasks_are_named_without_the_room_and_stopped_on_shutdown() -> None:
+    async def run() -> None:
+        manager, ws = _manager(), FakeWebSocket()
+        await manager.connect(ws, ROOM)
+        [outbox] = manager._by_room[ROOM].values()
+        writer = outbox.writer
+        assert writer is not None
+        assert ROOM not in writer.get_name()
+
+        await manager.stop()
+
+        assert writer.cancelled()
+
+    asyncio.run(run())
+
+
 def test_stop_cancels_the_subscriber_and_closes_pubsub() -> None:
     async def run() -> None:
         redis = FakeRedis()
