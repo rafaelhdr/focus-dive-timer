@@ -25,10 +25,17 @@ class FakeRedis:
         self.expirations: dict[str, int] = {}
         self._attempts: dict[str, int] = {}
 
-    async def set(self, key: str, value: str, ex: int | None = None) -> None:
+    async def set(
+        self, key: str, value: str, ex: int | None = None, nx: bool = False
+    ) -> bool | None:
+        # Like redis-py: with nx=True, returns None when the key already exists.
+        # Keys never expire on their own here; tests delete them to "wait".
+        if nx and key in self.data:
+            return None
         self.data[key] = value
         if ex is not None:
             self.expirations[key] = ex
+        return True
 
     async def get(self, key: str) -> str | None:
         return self.data.get(key)
@@ -44,7 +51,7 @@ class FakeRedis:
         return deleted
 
     async def incr(self, key):
-        self._attempts[key] = int(self._attempts.get(key, 0)) + 1
+        self._attempts[key] = int(self.data.get(key, 0)) + 1
         self.data[key] = str(self._attempts[key])
         return self._attempts[key]
 
