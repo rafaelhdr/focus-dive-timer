@@ -6,9 +6,12 @@ from typing import Protocol
 from focusdive_api.timer.models import normalize_timer, now_ms
 
 from .mongoengine import User as MongoUser
-from .utils_crypto import encrypt_token
+from .utils_crypto import InvalidToken, encrypt_token
 
 logger = logging.getLogger(__name__)
+
+# User ids already warned about an undecryptable Slack token in this process.
+_undecryptable_token_users: set[str] = set()
 
 DEFAULT_PREFERENCES = {
     "focus_beep_enabled": True,
@@ -83,7 +86,23 @@ class MongoUserRepo:
 
     def _build_slack_integration(self, doc: MongoUser) -> SlackIntegration:
         raw_integrations = getattr(doc, "integrations", {}) or {}
-        slack_token = doc.slack_token or ""
+        try:
+            slack_token = doc.slack_token or ""
+        except InvalidToken:
+            # The stored token was encrypted with a key we no longer have (for
+            # example, the JWT secret was rotated before a dedicated encryption
+            # key was configured). Treat Slack as disconnected instead of
+            # failing every request; reconnecting re-encrypts with the current key.
+            # get_user runs on every request: warn once per user per process.
+            user_id = str(doc.id)
+            level = logging.DEBUG if user_id in _undecryptable_token_users else logging.WARNING
+            _undecryptable_token_users.add(user_id)
+            logger.log(
+                level,
+                "Could not decrypt Slack token for user %s; treating Slack as disconnected",
+                user_id,
+            )
+            slack_token = ""
 
         return SlackIntegration(
             slack_token=slack_token,
@@ -119,8 +138,8 @@ class MongoUserRepo:
     async def get_user(self, subject: str) -> User | None:
         try:
             doc = MongoUser.objects.get(email=subject)
-            logger.info(
-                f"Found user in DB: {doc.email} (beta: {getattr(doc, 'is_beta_user', False)})"
+            logger.debug(
+                "Found user in DB: %s (beta: %s)", doc.id, getattr(doc, "is_beta_user", False)
             )
         except MongoUser.DoesNotExist:
             return None
@@ -152,19 +171,25 @@ class MongoUserRepo:
 
         With ``base_version``, the write only applies while the stored version still
         equals it; otherwise nothing changes and ``None`` is returned (a conflict).
-        Without it, the write applies on top of whatever is stored (last write wins),
-        retrying if another writer slips in between the read and the write.
+        Without it (old clients), the write always applies (last write wins): it retries
+        the compare-and-set if another writer slips in between the read and the write,
+        and the final attempt writes unconditionally, so an old client never conflicts.
         """
         attempts = 1 if base_version is not None else self.TIMER_WRITE_ATTEMPTS
-        for _ in range(attempts):
+        for attempt in range(1, attempts + 1):
             if base_version is not None:
                 expected = base_version
             else:
                 expected = (await self._reload(user)).timer["version"]
             stored = {**new_timer, "version": expected + 1, "updatedAt": now_ms()}
-            # Timers stored before versioning have no "version": match them as 0.
-            allowed = [expected, None] if expected == 0 else [expected]
-            if MongoUser.objects(id=user.id, timer__version__in=allowed).update(set__timer=stored):
+            filters: dict = {"id": user.id}
+            if base_version is not None or attempt < attempts:
+                # Timers stored before versioning have no "version": match them as 0.
+                allowed = [expected, None] if expected == 0 else [expected]
+                filters["timer__version__in"] = allowed
+            # Last legacy attempt: unconditional. Under that much contention another
+            # writer may store the same version number; its state is still the newer one.
+            if MongoUser.objects(**filters).update(set__timer=stored):
                 return await self._reload(user)
         return None
 

@@ -58,7 +58,7 @@ async def ws_timer(
         raise WebSocketException(code=4401, reason="User not found")
     room = user.email
     await manager.connect(ws, room)
-    logger.info(f"WS connected to room {room}")
+    logger.info("WS connected for user %s", user.id if user else "guest")
 
     try:
         while True:
@@ -77,11 +77,15 @@ async def ws_timer(
 
             if isinstance(msg, GetTimerMessage):
                 # Re-read: the user loaded at connect time has a stale timer (A16).
-                timer_state = await load_timer(await repo.get_user(subject) or user)
-                await _send(ws, "timer_state", timer_state)
+                fresh_user = await repo.get_user(subject)
+                if fresh_user is None:
+                    # Deleted mid-connection: end the session as on connect (4401).
+                    await ws.close(code=4401, reason="User not found")
+                    return
+                await _send(ws, "timer_state", await load_timer(fresh_user))
                 continue
 
-            logger.info(f"Received timer update from {room}: {msg.data}")
+            logger.debug("Received timer update from user %s", user.id if user else "guest")
             updated = await repo.update_timer(
                 user, msg.data.to_state(), base_version=msg.data.base_version
             )
