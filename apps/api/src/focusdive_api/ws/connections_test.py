@@ -72,6 +72,7 @@ def test_without_redis_delivers_locally() -> None:
 
         await manager.broadcast(ROOM, "timer_updated", {"v": 1})
 
+        await _until(lambda: ws.sent)
         assert _events(ws) == [{"v": 1}]
 
     asyncio.run(run())
@@ -86,6 +87,7 @@ def test_redis_down_at_start_delivers_locally_then_reconnects() -> None:
         manager.start(redis)
 
         await manager.broadcast(ROOM, "timer_updated", {"v": 1})
+        await _until(lambda: ws.sent)
         assert _events(ws) == [{"v": 1}]
 
         await _until(lambda: manager._subscribed)  # after backoff retries
@@ -107,6 +109,7 @@ def test_publish_failure_falls_back_to_local_delivery() -> None:
 
         await manager.broadcast(ROOM, "timer_updated", {"v": 1})
 
+        await _until(lambda: ws.sent)
         assert _events(ws) == [{"v": 1}]
         await manager.stop()
 
@@ -121,8 +124,12 @@ def test_bad_message_does_not_stop_the_subscriber() -> None:
         await _started(manager, redis)
         [pubsub] = redis.pubsubs
 
-        pubsub.push({"type": "pmessage", "data": "not json"})
-        pubsub.push({"type": "pmessage", "data": json.dumps({"room": ROOM})})
+        channel = f"timer:{ROOM}"
+        pubsub.push({"type": "pmessage", "channel": channel, "data": "not json"})
+        pubsub.push({"type": "pmessage", "channel": channel, "data": json.dumps({"room": ROOM})})
+        # A room that does not match its channel is rejected.
+        other = json.dumps({"room": ROOM, "event": "timer_updated", "data": {"v": 0}})
+        pubsub.push({"type": "pmessage", "channel": "timer:someone-else", "data": other})
         await manager.broadcast(ROOM, "timer_updated", {"v": 1})
 
         await _until(lambda: ws.sent)
@@ -149,6 +156,81 @@ def test_lost_connection_resubscribes() -> None:
         await _until(lambda: ws.sent)
         assert _events(ws) == [{"v": 1}]
         await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_unconfirmed_subscribe_keeps_local_delivery() -> None:
+    async def run() -> None:
+        redis = FakeRedis()
+        redis.confirm_subscribes = False
+        manager, ws = _manager(), FakeWebSocket()
+        await manager.connect(ws, ROOM)
+        manager.start(redis)
+        await _until(lambda: redis.subscribe_attempts)
+
+        await manager.broadcast(ROOM, "timer_updated", {"v": 1})
+
+        assert not manager._subscribed
+        await _until(lambda: ws.sent)
+        assert _events(ws) == [{"v": 1}]
+        await manager.stop()
+
+    asyncio.run(run())
+
+
+class SlowWebSocket(FakeWebSocket):
+    def __init__(self) -> None:
+        super().__init__()
+        self.closed_with: int | None = None
+
+    async def send_json(self, msg: dict) -> None:
+        await asyncio.sleep(10)
+
+    async def close(self, code: int = 1000) -> None:
+        self.closed_with = code
+
+
+def test_slow_socket_does_not_delay_other_rooms_or_the_subscriber() -> None:
+    async def run() -> None:
+        redis = FakeRedis()
+        manager = TimerConnections(backoff_initial=0.001, send_timeout=0.05)
+        slow, fast_same_room, other_room = SlowWebSocket(), FakeWebSocket(), FakeWebSocket()
+        await manager.connect(slow, ROOM)
+        await manager.connect(fast_same_room, ROOM)
+        await manager.connect(other_room, "other@focusdive.app")
+        await _started(manager, redis)
+        loop = asyncio.get_running_loop()
+
+        started = loop.time()
+        await manager.broadcast(ROOM, "timer_updated", {"v": 1})
+        await manager.broadcast("other@focusdive.app", "timer_updated", {"v": 2})
+        await _until(lambda: fast_same_room.sent and other_room.sent)
+
+        assert loop.time() - started < 0.04  # not held up by the slow send
+        assert _events(fast_same_room) == [{"v": 1}]
+        assert _events(other_room) == [{"v": 2}]
+        # The stalled client is dropped (and asked to close) after the send timeout.
+        await _until(lambda: slow.closed_with is not None)
+        assert slow.closed_with == 1013
+        assert slow not in manager._by_room[ROOM]
+        await manager.stop()
+
+    asyncio.run(run())
+
+
+def test_client_that_falls_too_far_behind_is_dropped() -> None:
+    async def run() -> None:
+        manager = TimerConnections(send_timeout=10)
+        slow = SlowWebSocket()
+        await manager.connect(slow, ROOM)
+
+        for i in range(40):  # more than the outbox holds
+            await manager.deliver_local(ROOM, "timer_updated", {"v": i})
+
+        assert ROOM not in manager._by_room
+        await _until(lambda: slow.closed_with is not None)
+        assert slow.closed_with == 1013
 
     asyncio.run(run())
 

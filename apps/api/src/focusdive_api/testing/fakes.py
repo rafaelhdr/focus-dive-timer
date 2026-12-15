@@ -35,8 +35,12 @@ class FakePubSub:
             self._redis.subscribe_failures -= 1
             raise ConnectionError("fake: redis down")
         self.queue = asyncio.Queue()
+        self._redis.subscribe_attempts += 1
+        if not self._redis.confirm_subscribes:
+            return  # Like a reply that never arrives: no confirmation, no messages.
         self.patterns.append(pattern)
         self._redis.pubsubs.append(self)
+        self.push({"type": "psubscribe", "pattern": None, "channel": pattern, "data": 1})
 
     async def listen(self):
         assert self.queue is not None
@@ -62,6 +66,8 @@ class FakeRedis:
         self.published: list[tuple[str, str]] = []
         self.subscribe_failures = 0  # psubscribe raises ConnectionError this many times
         self.publish_error: Exception | None = None
+        self.subscribe_attempts = 0
+        self.confirm_subscribes = True  # False: Redis never acknowledges PSUBSCRIBE
         self.data: dict[str, str] = {}
         self.expirations: dict[str, int] = {}
         self._attempts: dict[str, int] = {}
