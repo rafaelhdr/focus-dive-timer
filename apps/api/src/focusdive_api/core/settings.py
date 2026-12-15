@@ -1,6 +1,8 @@
+from typing import Annotated
+
 from cryptography.fernet import Fernet
 from pydantic import SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -53,6 +55,28 @@ class Settings(BaseSettings):
     sentry_dsn: str | None = None
     sentry_traces_sample_rate: float = 0.1
     sentry_profile_session_sample_rate: float = 0.0
+
+    # Browser origins allowed to call the API, comma-separated in the env var
+    # (FOCUSDIVE_CORS_ORIGINS="https://focusdive.app,https://staging.focusdive.app").
+    cors_origins: Annotated[list[str], NoDecode] = [
+        "https://focusdive.app",
+        "http://localhost:8080",
+    ]
+    # Extension origins (their ids differ per browser and per install).
+    cors_origin_regex: str | None = r"^(chrome-extension|moz-extension)://[a-z0-9-]+$"
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_cors_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+            if not value:
+                # An empty list would silently block every browser origin.
+                raise ValueError(
+                    "cors_origins is empty: set FOCUSDIVE_CORS_ORIGINS to comma-separated "
+                    "origins (e.g. https://focusdive.app) or unset it to use the defaults"
+                )
+        return value
 
     @field_validator("token_encryption_keys")
     @classmethod
