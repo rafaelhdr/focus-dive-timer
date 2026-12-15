@@ -8,7 +8,9 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 
 from focusdive_api.api.v1.router import router as v1_router
 from focusdive_api.core.mongo import connect_mongo, disconnect_mongo
+from focusdive_api.core.redis import get_redis
 from focusdive_api.core.settings import settings
+from focusdive_api.ws.connections import manager as timer_connections
 from focusdive_api.ws.router import router as ws_router
 
 if settings.sentry_dsn:
@@ -38,7 +40,10 @@ origins = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     connect_mongo()
+    # Honour test overrides of get_redis so tests run the fan-out against a fake.
+    timer_connections.start(app.dependency_overrides.get(get_redis, get_redis)())
     yield
+    await timer_connections.stop()
     disconnect_mongo()
 
 
