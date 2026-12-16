@@ -1,14 +1,9 @@
-import type { TimerMode } from "@focusdive/timer";
+import { restoreState } from "./state";
+import { startCountdown } from "./service_worker";
 
-import { getState } from "./state";
-import { startCountdown, stopCountdown } from "./service_worker";
-
-export function syncBackgroundFromState(): void {
-  const s = getState();
-
-  const endsAt = s.endsAt ?? null;
-  const mode: TimerMode = s.mode ?? "focus";
-
-  if (endsAt) startCountdown(endsAt, mode);
-  else stopCountdown();
+// Brings badge, alarms and finish handling in line with the persisted state.
+// Called on background start, on every alarm wake and after every state change.
+export async function syncBackgroundFromState(): Promise<void> {
+  await restoreState();
+  await startCountdown();
 }

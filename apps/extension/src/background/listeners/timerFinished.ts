@@ -1,6 +1,6 @@
 import { timerEvents, type TimerMode, updateTimer } from "@focusdive/timer";
 import { getState } from "../state";
-import { markTimerFinished, restartTimerStore } from "../commands";
+import { restartTimerStore } from "../commands";
 import { playAlarm } from "../../browser";
 import { syncBackgroundFromState } from "../timer";
 import { type TimerSyncPayload } from "../../types";
@@ -10,7 +10,7 @@ const restartTimer = async (preferences: TimerSyncPayload, mode: TimerMode) => {
     if (!preferences.autostartBreak) return;
 
     const { endsAt } = await restartTimerStore("break", preferences.defaultBreakDuration);
-    syncBackgroundFromState();
+    await syncBackgroundFromState();
     updateTimer({ endsAt, mode: "break", isRunning: true, remainingTime: null });
     return;
   }
@@ -19,21 +19,19 @@ const restartTimer = async (preferences: TimerSyncPayload, mode: TimerMode) => {
     if (!preferences.autostartFocus) return;
 
     const { endsAt } = await restartTimerStore("focus", preferences.defaultFocusDuration);
-    syncBackgroundFromState();
+    await syncBackgroundFromState();
     updateTimer({ endsAt, mode: "focus", isRunning: true, remainingTime: null });
     return;
   }
 }
 
+// Emitted by service_worker.tick() only after claimFinish() succeeded, so each
+// session end is handled once even across worker restarts.
 export function registerTimerFinishedListener() {
-  markTimerFinished(null);
-
-  timerEvents.on("timer_finished", async ({ mode, endsAt }) => {
+  timerEvents.on("timer_finished", async ({ mode }) => {
     const s = getState();
-    if (s.lastFinishedEndsAt === endsAt) return;
-    await markTimerFinished(endsAt);
 
     await playAlarm(s.alarmSound, { volume: s.focusBeepVolume });
-    restartTimer(s, mode);
+    await restartTimer(s, mode);
   });
 }
