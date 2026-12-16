@@ -2,10 +2,9 @@
   "name": "focusdive-monorepo",
   "private": true,
   "packageManager": "pnpm@10.15.1",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b --noEmit",
@@ -23,7 +22,7 @@
     "extension:build:firefox": "BUILD_TARGET=extension dotenv -e .env -- pnpm --filter @focusdive/extension build && cp apps/extension/manifest.firefox.json apps/extension/dist/manifest.json",
     "extension:build:chrome": "BUILD_TARGET=extension dotenv -e .env -- pnpm --filter @focusdive/extension build && cp apps/extension/manifest.chrome.json apps/extension/dist/manifest.json",
     "extension:build:dev": "pnpm --filter @focusdive/extension build:dev",
-    "openapi:generate": "cd apps/api && ./.venv/bin/python ./src/focusdive_api/extract-openapi.py --app-dir src --out ../../packages/api-client/openapi.json main:app",
+    "openapi:generate": "cd apps/api && uv run python ./src/focusdive_api/extract-openapi.py --app-dir src --out ../../packages/api-client/openapi.json main:app",
     "openapi:convert": "pnpm --filter @focusdive/api-client run openapi:convert"
   },
   "devDependencies": {

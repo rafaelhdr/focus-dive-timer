@@ -6,8 +6,9 @@ Block distractions and enable deep work with a Pomodoro-style timer.
 
 ## Requirements
 
-- Node.js >= 24
-- pnpm >= 10
+- Node.js 22 (see `.nvmrc`; `nvm use` / `fnm use`)
+- pnpm 10 (`corepack enable` picks the pinned version)
+- [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/) for the API and the recipes below
 
 ## Setup
 
@@ -15,6 +16,15 @@ Block distractions and enable deep work with a Pomodoro-style timer.
 pnpm install
 cp .env.example .env  # fill in your values
 pnpm web:dev          # http://localhost:8080
+```
+
+## Checks
+
+```bash
+just test       # API pytest + frontend tests
+just typecheck  # tsc for the whole monorepo
+just lint       # ruff + eslint
+just fmt        # ruff format + ruff --fix + eslint --fix
 ```
 
 ## Build extension
