@@ -12,6 +12,7 @@
     { "path": "packages/preferences" },
 
     { "path": "apps/extension" },
-    { "path": "apps/web" }
+    { "path": "apps/web" },
+    { "path": "e2e" }
   ]
 }

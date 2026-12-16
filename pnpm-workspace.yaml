@@ -1,6 +1,7 @@
 packages:
   - apps/extension
   - apps/web
+  - e2e
   - packages/*
 
 catalog:
