@@ -12,7 +12,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { LinkBroken } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { useSlackDisconnect } from '@/hooks/useSlack';
 
 interface SlackDisconnectDialogProps {
@@ -22,7 +22,6 @@ interface SlackDisconnectDialogProps {
 const SlackDisconnectDialog: React.FC<SlackDisconnectDialogProps> = ({ onDisconnected }) => {
   const disconnectMutation = useSlackDisconnect();
   const [isOpen, setIsOpen] = useState(false);
-  const { toast } = useToast();
 
   const handleDisconnect = async () => {
     try {
@@ -31,11 +30,7 @@ const SlackDisconnectDialog: React.FC<SlackDisconnectDialogProps> = ({ onDisconn
       onDisconnected();
     } catch (error) {
       console.error("Error disconnecting from Slack:", error);
-      toast({
-        title: "Error",
-        description: "Failed to disconnect from Slack. Please try again.",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: "Failed to disconnect from Slack. Please try again." });
     }
   };
 

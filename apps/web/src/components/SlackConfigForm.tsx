@@ -5,7 +5,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import {
   useSlackPreferences,
   useSlackTest,
@@ -30,7 +30,6 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
   const [slackEnabled, setSlackEnabled] = useState<boolean>(false);
   const [selectedEmoji, setSelectedEmoji] = useState<string>(":person_in_lotus_position:");
   const [statusText, setStatusText] = useState<string>("Focus time");
-  const { toast } = useToast();
   const slackTestMutation = useSlackTest();
   const updateSlackPreferencesMutation = useUpdateSlackPreferences();
   const { data: preferences } = useSlackPreferences();
@@ -59,17 +58,10 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
         },
       });
 
-      toast({
-        title: "Success",
-        description: "Slack preferences saved successfully.",
-      });
+      toast.success("Success", { description: "Slack preferences saved successfully." });
     } catch (error) {
       console.error("Error saving slack preferences:", error);
-      toast({
-        title: "Error",
-        description: "An error occurred while saving preferences.",
-        variant: "destructive",
-      });
+      toast.error("Error", { description: "An error occurred while saving preferences." });
     }
   };
 
@@ -85,16 +77,9 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
     });
 
     if (response.success) {
-      toast({
-        title: "Test Started",
-        description: "Slack status has been set with your test preferences.",
-      });
+      toast.success("Test Started", { description: "Slack status has been set with your test preferences." });
     } else {
-      toast({
-        title: "Test Failed",
-        description: response.message || "Failed to start Slack test.",
-        variant: "destructive",
-      });
+      toast.error("Test Failed", { description: response.message || "Failed to start Slack test." });
     }
   };
 
@@ -110,16 +95,9 @@ const SlackConfigForm: React.FC<SlackConfigFormProps> = ({ isConnected, isAuthen
     });
 
     if (response.success) {
-      toast({
-        title: "Test Stopped",
-        description: "Slack status has been cleared.",
-      });
+      toast.success("Test Stopped", { description: "Slack status has been cleared." });
     } else {
-      toast({
-        title: "Test Failed",
-        description: response.message || "Failed to start Slack test.",
-        variant: "destructive",
-      });
+      toast.error("Test Failed", { description: response.message || "Failed to start Slack test." });
     }
   };
 
