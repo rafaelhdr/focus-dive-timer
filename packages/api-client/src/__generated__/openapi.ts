@@ -266,8 +266,17 @@ export interface components {
             /** Status */
             status: string;
         };
-        /** SlackPreferencesInOut */
-        SlackPreferencesInOut: {
+        /** SlackPreferencesIn */
+        SlackPreferencesIn: {
+            /** Slack Enabled */
+            slack_enabled: boolean;
+            /** Slack Dnd Emoji */
+            slack_dnd_emoji: string;
+            /** Slack Dnd Text */
+            slack_dnd_text: string;
+        };
+        /** SlackPreferencesOut */
+        SlackPreferencesOut: {
             /** Slack Enabled */
             slack_enabled: boolean;
             /** Slack Dnd Emoji */
@@ -638,7 +647,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SlackPreferencesInOut"];
+                    "application/json": components["schemas"]["SlackPreferencesOut"];
                 };
             };
         };
@@ -652,7 +661,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SlackPreferencesInOut"];
+                "application/json": components["schemas"]["SlackPreferencesIn"];
             };
         };
         responses: {
@@ -662,7 +671,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SlackPreferencesInOut"];
+                    "application/json": components["schemas"]["SlackPreferencesOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,5 +1,9 @@
 from typing import NotRequired, TypedDict
 
+# The single source of Slack integration defaults. The repository, the REST API and the
+# focus trigger all read these; the web form shows whatever the API returns.
+# ":computer:" / "Focus!" is what every user has actually seen in Slack so far.
+DEFAULT_SLACK_ENABLED = True
 DEFAULT_DND_TEXT = "Focus!"
 DEFAULT_DND_EMOJI = ":computer:"
 

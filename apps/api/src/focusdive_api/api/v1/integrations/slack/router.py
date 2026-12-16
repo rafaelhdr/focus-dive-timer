@@ -3,6 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from focusdive_api.core.auth import get_current_subject
+from focusdive_api.services.slack.schemas import DEFAULT_DND_EMOJI, DEFAULT_DND_TEXT
 from focusdive_api.services.slack.service import SlackServiceProtocol, get_slack_service
 from focusdive_api.users.repo import UserRepo, get_user_repo
 
@@ -10,7 +11,8 @@ from .schemas import (
     SlackConnectIn,
     SlackConnectOut,
     SlackDisconnectOut,
-    SlackPreferencesInOut,
+    SlackPreferencesIn,
+    SlackPreferencesOut,
     SlackStatusOut,
     SlackTestIn,
     SlackTestOut,
@@ -115,11 +117,11 @@ async def slack_status(
     )
 
 
-@router.get("/preferences", response_model=SlackPreferencesInOut)
+@router.get("/preferences", response_model=SlackPreferencesOut)
 async def slack_preferences(
     subject: str = Depends(get_current_subject),
     repo: UserRepo = Depends(get_user_repo),
-) -> SlackPreferencesInOut:
+) -> SlackPreferencesOut:
     user = await repo.get_user(subject)
 
     if not user:
@@ -130,19 +132,19 @@ async def slack_preferences(
 
     slack = user.integrations.slack
 
-    return SlackPreferencesInOut(
+    return SlackPreferencesOut(
         slack_enabled=slack.enabled if slack else False,
-        slack_dnd_emoji=slack.dnd_emoji if slack else ":no_bell:",
-        slack_dnd_text=slack.dnd_text if slack else "Focus time!",
+        slack_dnd_emoji=slack.dnd_emoji if slack else DEFAULT_DND_EMOJI,
+        slack_dnd_text=slack.dnd_text if slack else DEFAULT_DND_TEXT,
     )
 
 
-@router.put("/preferences", response_model=SlackPreferencesInOut)
+@router.put("/preferences", response_model=SlackPreferencesOut)
 async def update_slack_preferences(
-    payload: SlackPreferencesInOut,
+    payload: SlackPreferencesIn,
     subject: str = Depends(get_current_subject),
     repo: UserRepo = Depends(get_user_repo),
-) -> SlackPreferencesInOut:
+) -> SlackPreferencesOut:
     user = await repo.get_user(subject)
 
     if not user:
@@ -160,10 +162,10 @@ async def update_slack_preferences(
 
     slack = updated_user.integrations.slack
 
-    return SlackPreferencesInOut(
+    return SlackPreferencesOut(
         slack_enabled=slack.enabled if slack else False,
-        slack_dnd_emoji=slack.dnd_emoji if slack else ":no_bell:",
-        slack_dnd_text=slack.dnd_text if slack else "Focus time!",
+        slack_dnd_emoji=slack.dnd_emoji if slack else DEFAULT_DND_EMOJI,
+        slack_dnd_text=slack.dnd_text if slack else DEFAULT_DND_TEXT,
     )
 
 
