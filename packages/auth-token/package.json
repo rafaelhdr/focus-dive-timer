@@ -10,11 +10,16 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@focusdive/storage": "workspace:*",
-    "@focusdive/config": "workspace:*"
+    "@focusdive/config": "workspace:*",
+    "mitt": "catalog:"
   },
-  "packageManager": "pnpm@10.15.1"
+  "packageManager": "pnpm@10.15.1",
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
 }
