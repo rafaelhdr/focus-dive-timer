@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import * as Sentry from "@sentry/react";
 import App from './App.tsx'
+import { installPreloadErrorReload } from './utils/chunkReload'
 import './index.css'
 
 // Initialize Sentry only if DSN is provided
@@ -9,14 +10,8 @@ const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {
   Sentry.init({
     dsn: sentryDsn,
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        // Emails and Slack settings are shown on screen: keep them out of replays.
-        maskAllText: true,
-        blockAllMedia: true,
-      }),
-    ],
+    // Replay is added lazily below, once the page has loaded.
+    integrations: [Sentry.browserTracingIntegration()],
     // Performance Monitoring
     tracesSampleRate: 0.1, // Capture 10% of the transactions
     // Set 'tracePropagationTargets' to control for which URLs distributed tracing should be enabled
@@ -35,9 +30,18 @@ if (sentryDsn) {
       urlQueryParams: { deny: ["code", "state"] },
     },
   });
+
+  const addReplay = () =>
+    import("./sentryReplay")
+      .then(({ createReplay }) => Sentry.addIntegration(createReplay()))
+      .catch((err) => console.warn("Sentry Replay could not be loaded", err));
+  if (document.readyState === "complete") void addReplay();
+  else window.addEventListener("load", () => void addReplay(), { once: true });
 } else {
   console.warn('Sentry DSN not provided - error monitoring disabled');
 }
+
+installPreloadErrorReload();
 
 // React 19 root error hooks. Render errors inside the tree are already
 // reported by <SentryErrorBoundary>, so only uncaught/recoverable ones here.
