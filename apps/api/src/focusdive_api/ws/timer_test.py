@@ -1,30 +1,45 @@
+import logging
+import time
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from focusdive_api.timer.schemas import DEFAULT_TIMER
+from focusdive_api.ws import timer as ws_timer
+
+CAMEL = {"isRunning": True, "endsAt": 1_700_000_000_000, "mode": "focus", "remainingTime": None}
+
+
+def _url(ctx) -> str:
+    return f"/ws/timer?token={ctx.tokens.create_access_token(user_id='user_123')}"
+
+
+@pytest.fixture
+def triggers(monkeypatch) -> list[dict]:
+    """Record Slack DND triggers instead of calling the real Slack service."""
+    calls: list[dict] = []
+
+    async def fake_on_trigger(**kwargs) -> None:
+        calls.append(kwargs)
+
+    monkeypatch.setattr(ws_timer, "on_trigger", fake_on_trigger)
+    return calls
 
 
 class TestTimerWebSocket:
     def test_ws_get_timer_returns_timer_state(self, ctx, monkeypatch) -> None:
-        client = ctx.client
-        fake_tokens = ctx.tokens
-
-        token = fake_tokens.create_access_token(user_id="user_123")
+        sentinel = {**CAMEL, "remainingTime": 42}
 
         async def fake_load_timer(_):
-            return DEFAULT_TIMER
+            return sentinel
 
-        monkeypatch.setattr(
-            "focusdive_api.ws.timer_service.load_timer",
-            fake_load_timer,
-        )
+        # Patch the name ws/timer.py actually calls (patching timer_service was a no-op).
+        monkeypatch.setattr(ws_timer, "load_timer", fake_load_timer)
 
-        with client.websocket_connect(f"/ws/timer?token={token}") as ws:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
             ws.send_json({"event": "get_timer"})
             msg = ws.receive_json()
 
-        assert msg["event"] == "timer_state"
-        assert msg["data"] == DEFAULT_TIMER
+        assert msg == {"event": "timer_state", "data": sentinel}
 
     def test_ws_rejects_refresh_token(self, ctx) -> None:
         token = ctx.tokens.create_refresh_token(user_id="user_123")
@@ -36,3 +51,110 @@ class TestTimerWebSocket:
             pass
 
         assert exc.value.code == 4401
+
+    def test_valid_update_is_broadcast_to_a_second_client(self, ctx, triggers) -> None:
+        with (
+            ctx.client.websocket_connect(_url(ctx)) as sender,
+            ctx.client.websocket_connect(_url(ctx)) as other,
+        ):
+            sender.send_json({"event": "timer_data", "data": CAMEL})
+
+            assert other.receive_json() == {"event": "timer_updated", "data": CAMEL}
+            assert sender.receive_json() == {"event": "timer_updated", "data": CAMEL}
+
+        assert ctx.user_repo.timer == CAMEL
+
+    def test_get_timer_returns_the_latest_stored_timer(self, ctx, triggers) -> None:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ws.send_json({"event": "timer_data", "data": CAMEL})
+            assert ws.receive_json()["event"] == "timer_updated"
+            ws.send_json({"event": "get_timer"})
+            state = ws.receive_json()
+
+        # Not the timer loaded at connect time (A16): that would revert the running timer.
+        assert state == {"event": "timer_state", "data": CAMEL}
+
+    def test_get_timer_for_deleted_user_closes_with_4401(self, ctx) -> None:
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ctx.user_repo.exists = False
+            ws.send_json({"event": "get_timer"})
+            closed = ws.receive()
+
+        assert closed["type"] == "websocket.close"
+        assert closed["code"] == 4401
+
+    def test_ping_gets_pong_without_logging(self, ctx, caplog) -> None:
+        caplog.set_level(logging.DEBUG, logger=ws_timer.logger.name)
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            caplog.clear()  # ignore the connect log
+            ws.send_json({"event": "ping"})
+            assert ws.receive_json() == {"event": "pong"}
+            ws.send_json({"event": "get_timer"})  # the socket still works
+            assert ws.receive_json()["event"] == "timer_state"
+
+        assert [r for r in caplog.records if r.name == ws_timer.logger.name] == []
+
+
+class TestMalformedMessagesKeepTheSocketOpen:
+    """One bad frame answers with an error and the connection keeps working (A17)."""
+
+    @pytest.mark.parametrize(
+        ("send", "code"),
+        [
+            (lambda ws: ws.send_text("not json"), "invalid_json"),
+            (lambda ws: ws.send_text("[1, 2]"), "invalid_message"),
+            (lambda ws: ws.send_text('"get_timer"'), "invalid_message"),
+            (lambda ws: ws.send_bytes(b'{"event": "get_timer"}'), "invalid_message"),
+            (lambda ws: ws.send_json({"data": CAMEL}), "unknown_event"),
+            (lambda ws: ws.send_json({"event": "explode"}), "unknown_event"),
+            (lambda ws: ws.send_json({"event": "timer_data"}), "invalid_timer"),
+            (lambda ws: ws.send_json({"event": "timer_data", "data": None}), "invalid_timer"),
+            (lambda ws: ws.send_json({"event": "timer_data", "data": {}}), "invalid_timer"),
+            (lambda ws: ws.send_json({"event": "timer_data", "data": [1]}), "invalid_timer"),
+            (
+                lambda ws: ws.send_json({"event": "timer_data", "data": {**CAMEL, "mode": "nap"}}),
+                "invalid_timer",
+            ),
+        ],
+    )
+    def test_bad_frame_gets_error_and_nothing_changes(self, ctx, triggers, send, code) -> None:
+        ctx.user_repo.timer = CAMEL
+
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            send(ws)
+            error = ws.receive_json()
+            ws.send_json({"event": "get_timer"})
+            state = ws.receive_json()
+
+        assert error == {"event": "error", "data": {"message": code}}
+        assert state == {"event": "timer_state", "data": CAMEL}
+        # Missing or empty data no longer resets the stored timer to the default.
+        assert ctx.user_repo.timer == CAMEL
+        assert triggers == []
+
+
+class TestBackgroundTasks:
+    def test_failing_slack_trigger_is_logged_and_released(self, ctx, monkeypatch, caplog) -> None:
+        async def failing_on_trigger(**kwargs) -> None:
+            raise RuntimeError("slack is down")
+
+        monkeypatch.setattr(ws_timer, "on_trigger", failing_on_trigger)
+        caplog.set_level(logging.ERROR, logger=ws_timer.logger.name)
+
+        with ctx.client.websocket_connect(_url(ctx)) as ws:
+            ws.send_json({"event": "timer_data", "data": CAMEL})
+            assert ws.receive_json()["event"] == "timer_updated"
+
+            deadline = time.monotonic() + 2
+            while not caplog.records and time.monotonic() < deadline:
+                time.sleep(0.01)
+
+            # The socket still works after the background failure.
+            ws.send_json({"event": "get_timer"})
+            assert ws.receive_json()["event"] == "timer_state"
+
+        [record] = caplog.records
+        assert "background task slack-dnd:user_123 failed" in record.getMessage()
+        assert record.exc_info is not None
+        assert "slack is down" in str(record.exc_info[1])
+        assert ws_timer._background_tasks == set()
