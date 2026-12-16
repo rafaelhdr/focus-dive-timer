@@ -2,10 +2,9 @@
   "name": "focusdive-monorepo",
   "private": true,
   "packageManager": "pnpm@10.15.1",
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "engines": {
+    "node": ">=22 <23"
+  },
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc -b --noEmit",
@@ -26,7 +25,7 @@
     "e2e": "pnpm --filter @focusdive/e2e test",
     "e2e:web": "pnpm --filter @focusdive/e2e test:web",
     "e2e:extension": "pnpm --filter @focusdive/e2e test:extension",
-    "openapi:generate": "cd apps/api && ./.venv/bin/python ./src/focusdive_api/extract-openapi.py --app-dir src --out ../../packages/api-client/openapi.json main:app",
+    "openapi:generate": "cd apps/api && uv run python ./src/focusdive_api/extract-openapi.py --app-dir src --out ../../packages/api-client/openapi.json main:app",
     "openapi:convert": "pnpm --filter @focusdive/api-client run openapi:convert"
   },
   "devDependencies": {

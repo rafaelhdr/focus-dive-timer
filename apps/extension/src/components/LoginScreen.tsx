@@ -74,7 +74,7 @@ export const LoginScreen = () => {
         }
       });
       await setLoginStep("email");
-      setStep(null);
+      setStep("email");
     } catch (e) {
       toast({
         title: "Error",

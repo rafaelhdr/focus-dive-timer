@@ -1,0 +1,119 @@
+"""MongoUserRepo contract tests, with the mongoengine ``MongoUser`` replaced by an in-memory stub."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from focusdive_api.users import repo as repo_module
+from focusdive_api.users.repo import DEFAULT_PREFERENCES, MongoUserRepo, User
+
+MongoUser = repo_module.MongoUser
+
+
+class _StubObjects:
+    """The small slice of the mongoengine QuerySet API that MongoUserRepo uses."""
+
+    def __init__(self, *docs: SimpleNamespace) -> None:
+        self.docs = list(docs)
+        self._filter: dict = {}
+
+    def _matches(self, filters: dict) -> list[SimpleNamespace]:
+        return [d for d in self.docs if all(getattr(d, k) == v for k, v in filters.items())]
+
+    def get(self, **filters) -> SimpleNamespace:
+        found = self._matches(filters)
+        if not found:
+            raise MongoUser.DoesNotExist
+        return found[0]
+
+    def __call__(self, **filters) -> _StubObjects:
+        self._filter = filters
+        return self
+
+    def modify(self, *, new: bool, upsert: bool, **changes) -> SimpleNamespace:
+        assert new and upsert
+        found = self._matches(self._filter)
+        if found:
+            doc = found[0]
+        else:
+            doc = _doc(email=self._filter["email"])
+            doc.id = f"new-{len(self.docs)}"
+            for key, value in changes.items():
+                if key.startswith("set_on_insert__"):
+                    setattr(doc, key.removeprefix("set_on_insert__"), value)
+            self.docs.append(doc)
+        return doc
+
+    def update(self, **changes) -> None:
+        for doc in self._matches(self._filter):
+            for key, value in changes.items():
+                setattr(doc, key.removeprefix("set__"), value)
+
+
+def _doc(email: str = "a@focusdive.app") -> SimpleNamespace:
+    return SimpleNamespace(
+        id="64b000000000000000000001",
+        email=email,
+        is_beta_user=False,
+        preferences={"focus_beep_volume": 100},
+        timer={},
+        integrations={},
+        slack_token=None,
+    )
+
+
+@pytest.fixture
+def stub_objects(monkeypatch) -> _StubObjects:
+    objects = _StubObjects(_doc())
+    # Patch the module global: touching the real ``MongoUser.objects`` needs a connection.
+    stub = SimpleNamespace(objects=objects, DoesNotExist=MongoUser.DoesNotExist)
+    monkeypatch.setattr(repo_module, "MongoUser", stub)
+    return objects
+
+
+def test_get_user_returns_none_for_unknown_subject(stub_objects) -> None:
+    assert asyncio.run(MongoUserRepo().get_user("missing@focusdive.app")) is None
+
+
+def test_get_user_returns_domain_user(stub_objects) -> None:
+    user = asyncio.run(MongoUserRepo().get_user("a@focusdive.app"))
+
+    assert isinstance(user, User)
+    assert user.id == "64b000000000000000000001"
+    assert user.email == "a@focusdive.app"
+
+
+def test_update_preferences_returns_domain_user(stub_objects) -> None:
+    repo = MongoUserRepo()
+    user = asyncio.run(repo.get_user("a@focusdive.app"))
+    assert user is not None
+
+    updated = asyncio.run(repo.update_preferences(user, {"focus_beep_volume": 40}))
+
+    assert isinstance(updated, User)
+    assert updated.preferences == {"focus_beep_volume": 40}
+
+
+def test_update_timer_returns_domain_user(stub_objects) -> None:
+    repo = MongoUserRepo()
+    user = asyncio.run(repo.get_user("a@focusdive.app"))
+    assert user is not None
+
+    updated = asyncio.run(repo.update_timer(user, {"mode": "focus"}))
+
+    assert isinstance(updated, User)
+    assert updated.timer == {"mode": "focus"}
+
+
+def test_upsert_by_email_creates_then_reuses_domain_user(stub_objects) -> None:
+    repo = MongoUserRepo()
+
+    created = asyncio.run(repo.upsert_by_email("new@focusdive.app"))
+    again = asyncio.run(repo.upsert_by_email("new@focusdive.app"))
+
+    assert isinstance(created, User)
+    assert created.email == "new@focusdive.app"
+    assert created.preferences == DEFAULT_PREFERENCES
+    assert again.id == created.id
+    assert len(stub_objects.docs) == 2

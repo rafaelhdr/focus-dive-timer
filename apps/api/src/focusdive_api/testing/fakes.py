@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from jose import JWTError
+from jwt import InvalidTokenError
 
 from focusdive_api.emails.deps import Mailer
 from focusdive_api.users.repo import (
@@ -72,6 +72,13 @@ class FakeMailer(Mailer):
 
 
 class FakeUserRepo(UserRepo):
+    """In-memory stand-in for ``MongoUserRepo`` holding a single user.
+
+    It follows the same contract as the real repo: ``get_user`` returns ``None``
+    when the user does not exist (set ``exists = False`` to simulate a deleted
+    user), and writes are visible to later reads.
+    """
+
     def __init__(
         self,
         email: str,
@@ -79,9 +86,14 @@ class FakeUserRepo(UserRepo):
         slack_enabled: bool = True,
         slack_dnd_emoji: str = ":no_bell:",
         slack_dnd_text: str = "Focus time!",
+        *,
+        exists: bool = True,
     ) -> None:
         self.upserted = []
         self.email = email
+        self.exists = exists
+        self.preferences: dict = dict(DEFAULT_PREFERENCES)
+        self.timer: dict = {}
         self.slack_token = slack_token
         self.slack_enabled = slack_enabled
         self.slack_dnd_emoji = slack_dnd_emoji
@@ -98,46 +110,34 @@ class FakeUserRepo(UserRepo):
             )
         return Integrations(slack=slack)
 
-    async def get_user(self, subject: str) -> User | None:
+    def _user(self, user_id: str) -> User:
         return User(
-            id=subject,
+            id=user_id,
             email=self.email,
             is_beta_user=False,
-            preferences=DEFAULT_PREFERENCES,
+            preferences=self.preferences,
             integrations=self._integrations(),
-            timer={},
+            timer=self.timer,
         )
+
+    async def get_user(self, subject: str) -> User | None:
+        if not self.exists:
+            return None
+        return self._user(subject)
 
     async def upsert_by_email(self, email: str) -> User:
         self.upserted.append(email)
-        return User(
-            id="user_123",
-            email=email,
-            is_beta_user=False,
-            preferences=DEFAULT_PREFERENCES,
-            integrations=self._integrations(),
-            timer={},
-        )
+        self.email = email
+        self.exists = True
+        return self._user("user_123")
 
     async def update_preferences(self, user: User, new_prefs: dict) -> User:
-        return User(
-            id=user.id,
-            email=user.email,
-            is_beta_user=user.is_beta_user,
-            preferences=new_prefs,
-            integrations=self._integrations(),
-            timer={},
-        )
+        self.preferences = new_prefs
+        return self._user(user.id)
 
     async def update_timer(self, user: User, new_timer: dict) -> User:
-        return User(
-            id=user.id,
-            email=user.email,
-            is_beta_user=user.is_beta_user,
-            preferences=user.preferences,
-            integrations=self._integrations(),
-            timer=new_timer,
-        )
+        self.timer = new_timer
+        return self._user(user.id)
 
     async def update_slack_connection(
         self,
@@ -145,15 +145,7 @@ class FakeUserRepo(UserRepo):
         slack_token: str,
     ) -> User:
         self.slack_token = slack_token
-
-        return User(
-            id=user.id,
-            email=user.email,
-            is_beta_user=user.is_beta_user,
-            preferences=user.preferences,
-            integrations=self._integrations(),
-            timer=user.timer,
-        )
+        return self._user(user.id)
 
     async def update_slack_preferences(
         self,
@@ -166,15 +158,7 @@ class FakeUserRepo(UserRepo):
         self.slack_enabled = slack_enabled
         self.slack_dnd_emoji = slack_dnd_emoji
         self.slack_dnd_text = slack_dnd_text
-
-        return User(
-            id=user.id,
-            email=user.email,
-            is_beta_user=user.is_beta_user,
-            preferences=user.preferences,
-            integrations=self._integrations(),
-            timer=user.timer,
-        )
+        return self._user(user.id)
 
 
 class FakeTokenService:
@@ -188,9 +172,9 @@ class FakeTokenService:
         """Tokens look like ``<type>:<sub>``; the type must match, like the real service."""
         token_type, _, subject = token.partition(":")
         if token_type not in ("access", "refresh") or not subject:
-            raise JWTError("Invalid token")
+            raise InvalidTokenError("Invalid token")
         if token_type != expected_type:
-            raise JWTError("Unexpected token type")
+            raise InvalidTokenError("Unexpected token type")
         return {"sub": subject, "type": token_type}
 
     def issue_token_pair(self, *, user_id: str):

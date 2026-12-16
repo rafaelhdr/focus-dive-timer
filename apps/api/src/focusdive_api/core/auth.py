@@ -1,6 +1,6 @@
 from fastapi import Depends, HTTPException, WebSocket, WebSocketException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt import InvalidTokenError
 
 from focusdive_api.core.jwt import TokenService, TokenType, get_token_service
 
@@ -10,7 +10,7 @@ bearer = HTTPBearer(auto_error=True)
 def _subject_from(tokens: TokenService, token: str, expected_type: TokenType) -> str:
     try:
         payload = tokens.decode_token(token, expected_type=expected_type)
-    except JWTError:
+    except InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token") from None
 
     subject = payload.get("sub")
@@ -52,7 +52,7 @@ async def get_current_subject_ws(
 
     try:
         payload = tokens.decode_token(token, expected_type="access")
-    except JWTError:
+    except InvalidTokenError:
         raise WebSocketException(code=4401, reason="Invalid token") from None
 
     subject = payload.get("sub")

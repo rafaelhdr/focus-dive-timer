@@ -37,6 +37,23 @@ lint-backend-fix:
 lint-frontend-fix:
     pnpm lint:fix
 
+[parallel]
+test: test-backend test-frontend
+
+test-backend:
+    cd apps/api && uv run pytest -q
+
+test-frontend:
+    pnpm test
+
+typecheck:
+    pnpm typecheck
+
+fmt: fmt-backend lint-frontend-fix
+
+fmt-backend:
+    cd apps/api && uv run ruff format . && uv run ruff check --fix .
+
 openapi:
     pnpm openapi:generate && pnpm openapi:convert
 

@@ -55,20 +55,6 @@ export function useSlackTest() {
   );
 }
 
-export function useSlackConnect() {
-  const queryClient = useQueryClient();
-
-  return fdApi.useMutation(
-    "post",
-    "/v1/integrations/slack/connect",
-    {
-      onMutate: async () => {
-        await queryClient.invalidateQueries({ queryKey: fdKeys.slackStatus() });
-      },
-    },
-  );
-}
-
 export function useSlackDisconnect() {
   const queryClient = useQueryClient();
 

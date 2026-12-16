@@ -781,7 +781,7 @@
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Focus Beep Volume",
-            "default": 1
+            "default": 100
           },
           "autostart_focus": {
             "type": "boolean",

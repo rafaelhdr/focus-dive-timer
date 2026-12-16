@@ -102,6 +102,13 @@ async def slack_status(
     slack_service: SlackServiceProtocol = Depends(get_slack_service),
 ) -> SlackStatusOut:
     user = await repo.get_user(subject)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     is_connected = await slack_service.get_is_connected(user)
     return SlackStatusOut(
         is_connected=is_connected,
@@ -168,9 +175,16 @@ async def slack_test(
     slack_service: SlackServiceProtocol = Depends(get_slack_service),
 ) -> SlackTestOut:
     user = await repo.get_user(subject)
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     if not await slack_service.get_is_connected(user):
         return SlackTestOut(success=False, message="Slack integration not connected")
-    if not user or not user.integrations.slack or not user.integrations.slack.slack_token:
+    if not user.integrations.slack or not user.integrations.slack.slack_token:
         return SlackTestOut(success=False, message="Slack integration not properly configured")
 
     if body.action == "start":
