@@ -34,6 +34,21 @@ pnpm extension:build:chrome
 pnpm extension:build:firefox
 ```
 
+The output is in `apps/extension/dist/`. It is bundled and minified (not obfuscated) by
+Vite. For an unminified build to debug, run
+`BUILD_TARGET=extension pnpm --filter @focusdive/extension build --mode development`.
+
+### Source code for add-on reviewers (AMO)
+
+The submitted package is built from this repository with no other inputs:
+
+1. Install Node.js 22 (the version CI uses) and pnpm 10.15.1 (`corepack enable` picks the pinned version).
+2. `pnpm install --frozen-lockfile`
+3. `cp .env.example .env` and set the `VITE_*` values to the production ones. They end up
+   in the public bundle anyway: URLs, the Slack client ID and the Sentry DSN, no secrets.
+4. `pnpm config:build && pnpm extension:build:firefox`
+5. Compare `apps/extension/dist/` with the submitted package.
+
 ## Authentication
 
 Email OTP — no password needed.
