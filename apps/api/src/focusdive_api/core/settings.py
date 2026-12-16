@@ -29,6 +29,9 @@ class Settings(BaseSettings):
 
     mongo_uri: str
     mongo_db: str
+    # Worker threads for blocking Mongo calls (A21). Keep it at or below PyMongo's
+    # maxPoolSize (100): extra threads would only wait for a pooled connection.
+    mongo_max_threads: int = 16
 
     smtp_user: str | None = None
     smtp_pass: SecretStr | None = None

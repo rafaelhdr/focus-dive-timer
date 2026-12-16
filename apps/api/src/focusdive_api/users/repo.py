@@ -1,14 +1,34 @@
+import functools
 import logging
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
+from focusdive_api.core.mongo import run_in_mongo_thread
 from focusdive_api.timer.models import normalize_timer
 
 from .mongoengine import User as MongoUser
 from .utils_crypto import InvalidToken, encrypt_token
 
 logger = logging.getLogger(__name__)
+
+
+def _off_loop[**P, R](fn: Callable[P, R]) -> Callable[P, Coroutine[Any, Any, R]]:
+    """Run a blocking mongoengine/PyMongo method in a worker thread (finding A21).
+
+    The event loop also serves every WebSocket, so a DB round-trip must not block it.
+    Calls go to a dedicated, bounded pool (``settings.mongo_max_threads``). This is
+    safe: PyMongo's ``MongoClient`` (shared through mongoengine's connection
+    registry) is thread-safe, and each call builds its own documents.
+    """
+
+    @functools.wraps(fn)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        return await run_in_mongo_thread(fn, *args, **kwargs)
+
+    return wrapper
+
 
 # User ids already warned about an undecryptable Slack token in this process.
 _undecryptable_token_users: set[str] = set()
@@ -128,10 +148,11 @@ class MongoUserRepo:
             timer=normalize_timer(getattr(doc, "timer", None), owner=str(doc.id)),
         )
 
-    async def _reload(self, user: User) -> User:
+    def _reload(self, user: User) -> User:
         return self._to_user(MongoUser.objects.get(id=user.id))
 
-    async def get_user(self, subject: str) -> User | None:
+    @_off_loop
+    def get_user(self, subject: str) -> User | None:
         try:
             doc = MongoUser.objects.get(email=subject)
             logger.debug(
@@ -142,7 +163,8 @@ class MongoUserRepo:
 
         return self._to_user(doc)
 
-    async def upsert_by_email(self, email: str) -> User:
+    @_off_loop
+    def upsert_by_email(self, email: str) -> User:
         now = datetime.now(UTC)
         doc = MongoUser.objects(email=email).modify(
             new=True,
@@ -156,15 +178,18 @@ class MongoUserRepo:
 
         return self._to_user(doc)
 
-    async def update_preferences(self, user: User, new_prefs: dict) -> User:
+    @_off_loop
+    def update_preferences(self, user: User, new_prefs: dict) -> User:
         MongoUser.objects(id=user.id).update(set__preferences=new_prefs)
-        return await self._reload(user)
+        return self._reload(user)
 
-    async def update_timer(self, user: User, new_timer: dict) -> User:
+    @_off_loop
+    def update_timer(self, user: User, new_timer: dict) -> User:
         MongoUser.objects(id=user.id).update(set__timer=new_timer)
-        return await self._reload(user)
+        return self._reload(user)
 
-    async def update_slack_connection(
+    @_off_loop
+    def update_slack_connection(
         self,
         user: User,
         slack_token: str,
@@ -173,9 +198,10 @@ class MongoUserRepo:
         MongoUser.objects(id=user.id).update(
             set___slack_token=encrypted_token,
         )
-        return await self._reload(user)
+        return self._reload(user)
 
-    async def update_slack_preferences(
+    @_off_loop
+    def update_slack_preferences(
         self,
         user: User,
         *,
@@ -188,7 +214,7 @@ class MongoUserRepo:
             set__integrations__slack_dnd_emoji=slack_dnd_emoji,
             set__integrations__slack_dnd_text=slack_dnd_text,
         )
-        return await self._reload(user)
+        return self._reload(user)
 
 
 def get_user_repo() -> UserRepo:
