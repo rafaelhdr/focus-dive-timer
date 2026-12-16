@@ -6,6 +6,7 @@ from focusdive_api.core.auth import get_current_subject
 from focusdive_api.services.slack.service import SlackServiceProtocol, get_slack_service
 from focusdive_api.users.repo import UserRepo, get_user_repo
 
+from .oauth_state import OAuthStateStore, SlackOAuthStateOut, get_oauth_state_store
 from .schemas import (
     SlackConnectIn,
     SlackConnectOut,
@@ -21,12 +22,22 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/slack", tags=["integrations:slack"])
 
 
+@router.post("/oauth-state", response_model=SlackOAuthStateOut)
+async def slack_oauth_state(
+    subject: str = Depends(get_current_subject),
+    states: OAuthStateStore = Depends(get_oauth_state_store),
+) -> SlackOAuthStateOut:
+    """A single-use ``state`` for the Slack authorize URL, bound to the caller."""
+    return await states.issue(subject)
+
+
 @router.post("/connect", response_model=SlackConnectOut)
 async def slack_connect(
     payload: SlackConnectIn,
     subject: str = Depends(get_current_subject),
     repo: UserRepo = Depends(get_user_repo),
     slack_service: SlackServiceProtocol = Depends(get_slack_service),
+    states: OAuthStateStore = Depends(get_oauth_state_store),
 ) -> SlackConnectOut:
     user = await repo.get_user(subject)
 
@@ -34,6 +45,13 @@ async def slack_connect(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
+        )
+
+    # Checked before the code is exchanged: a forged callback never reaches Slack.
+    if not await states.consume(payload.state, subject):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid OAuth state",
         )
 
     tokens = await slack_service.exchange_code_for_token(payload.code)
@@ -69,6 +87,7 @@ async def slack_connect(
 async def slack_disconnect(
     subject: str = Depends(get_current_subject),
     repo: UserRepo = Depends(get_user_repo),
+    slack_service: SlackServiceProtocol = Depends(get_slack_service),
 ) -> SlackDisconnectOut:
     user = await repo.get_user(subject)
 
@@ -87,12 +106,18 @@ async def slack_disconnect(
             detail="Slack is not connected",
         )
 
+    # Revoke at Slack too, so the token stops working there. A failure must not keep
+    # the user connected here, so it is only logged (without the token).
+    revoked = await slack_service.revoke_token(user_token=slack.slack_token)
+    if not revoked:
+        logger.warning("Slack token revoke failed on disconnect; clearing it locally anyway")
+
     await repo.update_slack_connection(
         user=user,
         slack_token="",
     )
 
-    return SlackDisconnectOut(status="ok")
+    return SlackDisconnectOut(status="ok", revoked=revoked)
 
 
 @router.get("/status", response_model=SlackStatusOut)

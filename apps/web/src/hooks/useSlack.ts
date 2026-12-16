@@ -70,3 +70,7 @@ export function useSlackDisconnect() {
     },
   );
 }
+
+export function useSlackOAuthState() {
+  return fdApi.useMutation("post", "/v1/integrations/slack/oauth-state", {});
+}

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { fdApi, fdKeys } from "@focusdive/api-client";
 import { useAuthStore } from "@focusdive/auth";
+import { clearSlackOAuthState, matchesSlackOAuthState } from "@/utils/slackOAuthState";
 
 type SlackConnectStatus = "loading" | "success" | "error";
 
@@ -24,7 +25,10 @@ export function useSlackConnect() {
   );
 
   const code = searchParams.get("code");
+  const state = searchParams.get("state");
   const oauthError = searchParams.get("error");
+  // Read once on mount: the effect below clears the stored state after using it.
+  const [isStateValid] = useState(() => matchesSlackOAuthState(state));
 
   const mutation = fdApi.useMutation(
     "post",
@@ -41,14 +45,15 @@ export function useSlackConnect() {
   useEffect(() => {
     if (!isAuthenticated) return;
     if (oauthError) return;
-    if (!code) return;
+    if (!code || !state || !isStateValid) return;
     if (hasTriggeredRef.current) return;
 
     hasTriggeredRef.current = true;
+    clearSlackOAuthState();
     mutation.mutate({
-      body: { code },
+      body: { code, state },
     });
-  }, [code, oauthError, isAuthenticated, mutation]);
+  }, [code, state, isStateValid, oauthError, isAuthenticated, mutation]);
 
   if (oauthError) {
     return {
@@ -64,6 +69,16 @@ export function useSlackConnect() {
     return {
       status: "error",
       message: "No authorization code provided.",
+      isLoading: false,
+      isSuccess: false,
+      isError: true,
+    } satisfies UseSlackConnectCallbackResult;
+  }
+
+  if (!isStateValid) {
+    return {
+      status: "error",
+      message: "This Slack link was not started from this browser tab. Please connect again from Integrations.",
       isLoading: false,
       isSuccess: false,
       isError: true,

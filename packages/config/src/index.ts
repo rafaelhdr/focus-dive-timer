@@ -39,7 +39,9 @@ const config: AppConfig = {
 };
 
 export const configSlackRedirectUri = `${config.appUrl}/slack/connect`;
-export const slackAuthUrl = `https://slack.com/oauth/v2/authorize?user_scope=dnd:write,users.profile:write,users:write&client_id=${config.slackClientId}&redirect_uri=${encodeURIComponent(configSlackRedirectUri)}`;
+// `state` comes from POST /v1/integrations/slack/oauth-state (single use, bound to the user).
+export const buildSlackAuthUrl = (state: string): string =>
+  `https://slack.com/oauth/v2/authorize?user_scope=dnd:write,users.profile:write,users:write&client_id=${config.slackClientId}&redirect_uri=${encodeURIComponent(configSlackRedirectUri)}&state=${encodeURIComponent(state)}`;
 
 export default config;
 export const {

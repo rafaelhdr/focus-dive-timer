@@ -16,7 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useSlackDisconnect } from '@/hooks/useSlack';
 
 interface SlackDisconnectDialogProps {
-  onDisconnected: () => void;
+  onDisconnected: (revoked: boolean) => void;
 }
 
 const SlackDisconnectDialog: React.FC<SlackDisconnectDialogProps> = ({ onDisconnected }) => {
@@ -26,9 +26,9 @@ const SlackDisconnectDialog: React.FC<SlackDisconnectDialogProps> = ({ onDisconn
 
   const handleDisconnect = async () => {
     try {
-      await disconnectMutation.mutateAsync({});
+      const result = await disconnectMutation.mutateAsync({});
       setIsOpen(false);
-      onDisconnected();
+      onDisconnected(result?.revoked ?? true);
     } catch (error) {
       console.error("Error disconnecting from Slack:", error);
       toast({

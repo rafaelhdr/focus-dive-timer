@@ -90,6 +90,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/integrations/slack/oauth-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Slack Oauth State
+         * @description A single-use ``state`` for the Slack authorize URL, bound to the caller.
+         */
+        post: operations["slack_oauth_state_v1_integrations_slack_oauth_state_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/integrations/slack/connect": {
         parameters: {
             query?: never;
@@ -255,6 +275,8 @@ export interface components {
         SlackConnectIn: {
             /** Code */
             code: string;
+            /** State */
+            state?: string | null;
         };
         /** SlackConnectOut */
         SlackConnectOut: {
@@ -265,6 +287,18 @@ export interface components {
         SlackDisconnectOut: {
             /** Status */
             status: string;
+            /**
+             * Revoked
+             * @default true
+             */
+            revoked: boolean;
+        };
+        /** SlackOAuthStateOut */
+        SlackOAuthStateOut: {
+            /** State */
+            state: string;
+            /** Expires In */
+            expires_in: number;
         };
         /** SlackPreferencesInOut */
         SlackPreferencesInOut: {
@@ -546,6 +580,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    slack_oauth_state_v1_integrations_slack_oauth_state_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlackOAuthStateOut"];
                 };
             };
         };
