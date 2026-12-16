@@ -18,8 +18,7 @@ RUN --mount=type=secret,id=sentry_auth_token,required=false \
     if [ -f /run/secrets/sentry_auth_token ]; then \
       export SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token)"; \
     fi && \
-    pnpm exec dotenv -e .env.${BUILD_ENV} -- sh -c \
-        "pnpm --filter ./packages/config build && pnpm --filter @focusdive/webapp build" && \
+    pnpm exec dotenv -e .env.${BUILD_ENV} -- pnpm --filter @focusdive/webapp build && \
     find apps/web/dist -name '*.map' -delete
 
 FROM nginx:alpine

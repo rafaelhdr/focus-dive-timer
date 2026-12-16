@@ -137,3 +137,5 @@ All `VITE_*` prefixed. Key ones:
 - `VITE_SENTRY_DSN` — error tracking
 
 Loaded via `.env` file at the monorepo root; `dotenv -e .env --` prefix is used in scripts.
+
+`packages/config` is consumed as source (`exports: ./src/index.ts`), like the other packages. There is no build step: the consuming app's Vite build resolves `import.meta.env`, so each `web:build*` / `extension:build:*` script picks up the env file it loads (e.g. `web:build:production` uses `.env.production`).

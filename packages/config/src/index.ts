@@ -1,3 +1,6 @@
+/// <reference types="vite/client" />
+// Self-contained so packages that import this file as source get the import.meta.env types.
+
 interface AppConfig {
   apiDomain: string;
   apiUrl: string;

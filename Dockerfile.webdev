@@ -15,4 +15,4 @@ RUN pnpm install --frozen-lockfile
 
 EXPOSE 8080
 
-CMD sh -c "pnpm --filter @focusdive/config build && pnpm --filter @focusdive/webapp dev --host 0.0.0.0"
+CMD ["pnpm", "--filter", "@focusdive/webapp", "dev", "--host", "0.0.0.0"]
