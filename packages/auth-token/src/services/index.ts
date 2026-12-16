@@ -27,6 +27,6 @@ export const refreshAccessToken = async (refreshToken: string): Promise<AuthVeri
     };
   } catch (error: any) {
     console.error('Token refresh failed:', error);
-    throw new Error('Failed to refresh access token');
+    throw new Error('Failed to refresh access token', { cause: error });
   }
 };
